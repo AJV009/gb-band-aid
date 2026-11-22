@@ -11,6 +11,7 @@ data class Outcome(val ok: Boolean, val title: String, val text: String) {
         const val INVALID = "Server address or secret is invalid"
         const val REMOVED = "Server removed"
         const val NOT_TRIGGER = "Not a trigger server"
+        const val SLOW_DOWN = "Slow down"
         const val REFUSED = "Server refused"
 
         /** Text for an HTTP status the server refused with. */

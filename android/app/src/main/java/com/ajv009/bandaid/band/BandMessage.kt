@@ -11,14 +11,14 @@ sealed interface BandMessage {
     /** Band opened; [v] is the tree version it holds. */
     data class Hello(val v: Int) : BandMessage
 
-    /** Band pressed item [id] shown at tree version [v]; [n] is its sequence number, [via] how it was confirmed. */
-    data class Press(val id: String, val v: Int, val n: Int, val via: Safety) : BandMessage
+    /** Band pressed item [id] shown at tree version [v]; [n] is its sequence number, [via] how it was confirmed, [k] the press key it was given. */
+    data class Press(val id: String, val v: Int, val n: Int, val via: Safety, val k: String) : BandMessage
 
-    /** The whole display tree (no URLs or secrets). */
-    data class TreeMsg(val tree: Tree) : BandMessage
+    /** The whole display tree (no URLs or secrets) and the press key [k] for this band session. */
+    data class TreeMsg(val tree: Tree, val k: String) : BandMessage
 
-    /** The band's tree is current. */
-    data object Ok : BandMessage
+    /** The band's tree is current; [k] is the press key for this band session. */
+    data class Ok(val k: String) : BandMessage
 
     /** Press [n] is running. */
     data class Busy(val n: Int) : BandMessage
@@ -28,13 +28,13 @@ sealed interface BandMessage {
 
     /** The message as JSON text. */
     fun toJson(): String = when (this) {
-        is TreeMsg -> TreeJson.display(tree).let { JSONObject().put("t", "tree").put("v", it.get("version")).put("root", it.get("root")) }
-        is Ok -> JSONObject().put("t", "ok")
+        is TreeMsg -> TreeJson.display(tree).let { JSONObject().put("t", "tree").put("v", it.get("version")).put("root", it.get("root")).put("k", k) }
+        is Ok -> JSONObject().put("t", "ok").put("k", k)
         is Busy -> JSONObject().put("t", "busy").put("n", n)
         is Result -> JSONObject().put("t", "result").put("n", n).put("ok", outcome.ok)
             .put("title", outcome.title).put("text", outcome.text)
         is Hello -> JSONObject().put("t", "hello").put("v", v)
-        is Press -> JSONObject().put("t", "press").put("id", id).put("v", v).put("n", n).put("via", viaName(via))
+        is Press -> JSONObject().put("t", "press").put("id", id).put("v", v).put("n", n).put("via", viaName(via)).put("k", k)
     }.toString()
 
     companion object {
@@ -43,7 +43,7 @@ sealed interface BandMessage {
             val o = JSONObject(text)
             when (o.getString("t")) {
                 "hello" -> Hello(o.getInt("v"))
-                "press" -> Press(o.getString("id"), o.getInt("v"), o.getInt("n"), viaOf(o.optString("via")))
+                "press" -> Press(o.getString("id"), o.getInt("v"), o.getInt("n"), viaOf(o.optString("via")), o.optString("k"))
                 else -> null
             }
         }.getOrNull()

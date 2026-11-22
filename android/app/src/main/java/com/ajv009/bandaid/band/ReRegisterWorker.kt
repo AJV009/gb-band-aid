@@ -22,13 +22,13 @@ class ReRegisterWorker(context: Context, params: WorkerParameters) : CoroutineWo
     companion object {
         const val INTERVAL_MINUTES = 15L
         /** Keep the existing schedule when one is already queued. */
-        const val POLICY = "keep"
+        val POLICY = ExistingPeriodicWorkPolicy.KEEP
         private const val NAME = "gb-reregister"
 
         /** Queues the periodic job once; later calls keep the existing one. */
         fun schedule(context: Context) {
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                NAME, ExistingPeriodicWorkPolicy.KEEP,
+                NAME, POLICY,
                 PeriodicWorkRequestBuilder<ReRegisterWorker>(INTERVAL_MINUTES, TimeUnit.MINUTES).build(),
             )
         }

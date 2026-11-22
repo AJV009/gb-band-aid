@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import com.ajv009.bandaid.band.AndroidGb
 import com.ajv009.bandaid.band.BandSession
 import com.ajv009.bandaid.band.GbLink
 import com.ajv009.bandaid.band.ReRegisterWorker
@@ -38,7 +39,7 @@ class App : Application() {
         callers = CallerGuard(this)
         pipeline = Pipeline(this, settings, history)
         trees = TreeStore(this)
-        gb = GbLink(this, callers)
+        gb = AndroidGb.link(this)
         val runner = PressRunner({ trees.current }, { settings.current.hooks })
         session = BandSession({ trees.current }, runner::press)
         gb.register()
