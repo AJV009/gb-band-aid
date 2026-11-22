@@ -4,6 +4,7 @@ import com.ajv009.bandaid.tree.Safety
 import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.trigger.Outcome
 import kotlinx.coroutines.CompletableDeferred
+import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
@@ -11,9 +12,12 @@ import java.security.SecureRandom
  * testable without Android.
  *
  * Press key: any app can broadcast a forged band message, and the sender of a broadcast is not always
- * known. So each `hello` makes a fresh random key that goes to the band only inside the `ok` / `tree`
- * replies (phone to Gadgetbridge to band, which other apps can't read); a press without the current key is
- * refused and answered with a fresh tree. Presses are also limited to 5 per 10 seconds.
+ * known. So the session has a random key that goes to the band only inside the `ok` / `tree` replies (and
+ * [GbLink] sends those only to an allowed Gadgetbridge); a press without the current key is refused with a
+ * fresh tree. A `hello` from a verified sender rotates the key; one from an unknown sender keeps it, so a
+ * forged hello can't lock the real band out. Presses that run are limited to 5 per 10 seconds, and refusals
+ * have their own limit (beyond it a refusal gets a short "Slow down" and no tree), so forged traffic can't
+ * make the phone broadcast endlessly.
  *
  * Resends: results are remembered for 5 minutes by (seq, item, version, key), and a resend that arrives while
  * the first press still runs waits for it, so a lost reply never runs a button twice.
@@ -26,18 +30,23 @@ class BandSession(
 ) {
     private data class Id(val n: Int, val item: String, val v: Int, val k: String)
     private class Cached(val result: BandMessage.Result, val at: Long)
+    private enum class Verdict { REFUSE, SLOW, CACHED, WAIT, RUN }
 
     private val lock = Any()
     private var key: String? = null
     private val recent = LinkedHashMap<Id, Cached>()
     private val running = HashMap<Id, CompletableDeferred<BandMessage.Result>>()
     private val starts = ArrayDeque<Long>()
+    private val refusals = ArrayDeque<Long>()
 
-    /** Handles [msg], calling [send] for each reply as soon as it is ready (so Busy goes out before a slow press ends). */
-    suspend fun handle(msg: BandMessage, send: suspend (BandMessage) -> Unit) {
+    /** Handles [msg] ([verified] = the sender is a checked Gadgetbridge), calling [send] for each reply as soon as it is ready. */
+    suspend fun handle(msg: BandMessage, verified: Boolean = false, send: suspend (BandMessage) -> Unit) {
         when (msg) {
             is BandMessage.Hello -> {
-                val k = newKey().also { synchronized(lock) { key = it } }
+                val k = synchronized(lock) {
+                    if (verified || key == null) key = newKey()
+                    key!!
+                }
                 send(if (msg.v == tree().version) BandMessage.Ok(k) else BandMessage.TreeMsg(tree(), k))
             }
             is BandMessage.Press -> press(msg, send)
@@ -46,56 +55,54 @@ class BandSession(
     }
 
     /** Like [handle] but returns the replies in order. */
-    suspend fun onMessage(msg: BandMessage): List<BandMessage> {
+    suspend fun onMessage(msg: BandMessage, verified: Boolean = false): List<BandMessage> {
         val out = mutableListOf<BandMessage>()
-        handle(msg) { out += it }
+        handle(msg, verified) { out += it }
         return out
     }
 
-    private suspend fun refuse(n: Int, send: suspend (BandMessage) -> Unit) {
-        send(BandMessage.Result(n, Outcome.fail(Outcome.STALE)))
-        send(BandMessage.TreeMsg(tree(), synchronized(lock) { key } ?: newKey().also { synchronized(lock) { key = it } }))
+    private fun within(q: ArrayDeque<Long>, now: Long): Boolean {
+        while (q.isNotEmpty() && now - q.first() > WINDOW_MS) q.removeFirst()
+        return q.size < MAX_PRESSES
     }
 
     private suspend fun press(p: BandMessage.Press, send: suspend (BandMessage) -> Unit) {
         val id = Id(p.n, p.id, p.v, p.k)
-        var mine: CompletableDeferred<BandMessage.Result>? = null
+        val current = tree()
+        var verdict = Verdict.RUN
+        var cached: BandMessage.Result? = null
         var waitFor: CompletableDeferred<BandMessage.Result>? = null
-        var cachedResult: BandMessage.Result? = null
-        var slow = false
-        var badKey = false
+        var mine: CompletableDeferred<BandMessage.Result>? = null
+        var freshKey = ""
         synchronized(lock) {
-            if (key == null || p.k != key) { badKey = true; return@synchronized }
             val now = clock()
+            val good = key?.let { MessageDigest.isEqual(it.toByteArray(), p.k.toByteArray()) } == true
             recent.entries.removeAll { now - it.value.at > TTL_MS }
-            cachedResult = recent[id]?.result
-            waitFor = running[id]
-            if (cachedResult != null || waitFor != null) return@synchronized
-            while (starts.isNotEmpty() && now - starts.first() > WINDOW_MS) starts.removeFirst()
-            if (starts.size >= MAX_PRESSES) { slow = true; return@synchronized }
-            starts.addLast(now)
-            mine = CompletableDeferred<BandMessage.Result>().also { running[id] = it }
+            when {
+                good && recent[id] != null -> { verdict = Verdict.CACHED; cached = recent[id]!!.result }
+                good && running[id] != null -> { verdict = Verdict.WAIT; waitFor = running[id] }
+                !good || p.v != current.version -> {
+                    verdict = if (within(refusals, now)) Verdict.REFUSE else Verdict.SLOW
+                    if (verdict == Verdict.REFUSE) refusals.addLast(now)
+                    freshKey = key ?: newKey().also { key = it }
+                }
+                !within(starts, now) -> verdict = Verdict.SLOW
+                else -> { starts.addLast(now); mine = CompletableDeferred<BandMessage.Result>().also { running[id] = it } }
+            }
         }
-        when {
-            badKey -> refuse(p.n, send)
-            cachedResult != null -> send(cachedResult!!)
-            waitFor != null -> { send(BandMessage.Busy(p.n)); send(waitFor!!.await()) }
-            slow -> send(BandMessage.Result(p.n, Outcome.fail(Outcome.SLOW_DOWN)))
-            else -> run(p, id, mine!!, send)
+        when (verdict) {
+            Verdict.CACHED -> send(cached!!)
+            Verdict.WAIT -> { send(BandMessage.Busy(p.n)); send(waitFor!!.await()) }
+            Verdict.SLOW -> send(BandMessage.Result(p.n, Outcome.fail(Outcome.SLOW_DOWN)))
+            Verdict.REFUSE -> { send(BandMessage.Result(p.n, Outcome.fail(Outcome.STALE))); send(BandMessage.TreeMsg(current, freshKey)) }
+            Verdict.RUN -> run(p, id, mine!!, send)
         }
     }
 
+    /** Runs the press; the in-flight slot is always completed or removed, even if [send] throws. */
     private suspend fun run(p: BandMessage.Press, id: Id, slot: CompletableDeferred<BandMessage.Result>, send: suspend (BandMessage) -> Unit) {
-        val current = tree()
-        if (p.v != current.version) {
-            synchronized(lock) { running.remove(id) }
-            val stale = BandMessage.Result(p.n, Outcome.fail(Outcome.STALE))
-            slot.complete(stale)
-            send(stale); send(BandMessage.TreeMsg(current, p.k))
-            return
-        }
-        send(BandMessage.Busy(p.n))
         try {
+            send(BandMessage.Busy(p.n))
             val result = BandMessage.Result(p.n, runner(p.id, p.v, p.via, p.n))
             synchronized(lock) {
                 recent[id] = Cached(result, clock())

@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
  * Sender check: a broadcast receiver can't see who sent it unless the sender opts in. On Android 14+
  * `getSentFromUid()` is used when it gives a real uid, and that uid must belong to a Gadgetbridge package
  * the user allowed (package prefix first, then signing certificate). When it is unavailable (older Android,
- * or -1) the message is accepted and "sender unknown" is logged, so any app could forge one. What protects
+ * or -1) the message is accepted and "sender unknown" is logged, so any app could forge one; such a hello
+ * does not rotate the press key. The key also only ever goes to an allowed Gadgetbridge (see [GbLink]). What protects
  * presses is the per-session press key in [BandSession], which only the real band receives. Payload
  * content is never logged.
  */
@@ -27,8 +28,10 @@ class WatchAppReceiver : BroadcastReceiver() {
         if (intent.action != GbLink.ACTION_RECEIVE) return
         val app = App.get(context)
         val uid = if (Build.VERSION.SDK_INT >= 34) sentFromUid() else -1
+        var verified = false
         if (uid >= 0) {
             if (!isGadgetbridgeUid(context, app, uid)) { Log.w(TAG, "message from a sender that is not an allowed Gadgetbridge, ignored"); return }
+            verified = true
         } else {
             Log.i(TAG, "sender unknown")
         }
@@ -39,7 +42,7 @@ class WatchAppReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                app.session.handle(msg) { app.gb.send(it) }
+                app.session.handle(msg, verified) { app.gb.send(it) }
             } finally {
                 pending.finish()
             }

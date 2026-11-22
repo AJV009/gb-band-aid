@@ -2,6 +2,7 @@ package com.ajv009.bandaid.band
 
 import android.content.Context
 import android.content.Intent
+import com.ajv009.bandaid.bridge.CallerGuard
 
 /** Android wiring for [GbLink]: stored address, installed-package lookup and the real broadcast. */
 object AndroidGb {
@@ -12,7 +13,7 @@ object AndroidGb {
     )
 
     /** A [GbLink] that stores the band address in SharedPreferences and broadcasts through [context]. */
-    fun link(context: Context): GbLink {
+    fun link(context: Context, callers: CallerGuard): GbLink {
         val prefs = context.getSharedPreferences("band", Context.MODE_PRIVATE)
         val store = object : BandAddressStore {
             override var address: String?
@@ -25,7 +26,7 @@ object AndroidGb {
                 runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
             }
         }
-        return GbLink(store, installed) { t ->
+        return GbLink(store, installed, callers::isAllowedPackage, { Thread(it).start() }) { t ->
             val intent = Intent(GbLink.ACTION_SEND).setPackage(t.pkg)
                 .putExtra("appId", t.appId).putExtra("device", t.device)
                 .putExtra("replyTo", WatchAppReceiver.replyTo(context))

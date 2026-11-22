@@ -40,6 +40,13 @@ class CallerGuard(private val context: Context) {
         return ok
     }
 
+    /**
+     * True when the installed [pkg] is an allowed caller (package + signing certificate). An unknown but
+     * installed package is added to the pending list, so the user can approve it.
+     */
+    fun isAllowedPackage(pkg: String): Boolean =
+        runCatching { isAllowed(context.packageManager.getPackageUid(pkg, 0)) }.getOrDefault(false)
+
     /** The newest pending caller, for the "allow this app?" notification. */
     fun latestPending(): Caller? = pendingFlow.value.lastOrNull()
 

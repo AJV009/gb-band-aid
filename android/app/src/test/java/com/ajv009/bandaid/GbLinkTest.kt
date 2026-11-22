@@ -14,7 +14,8 @@ class GbLinkTest {
     private val sent = mutableListOf<GbLink.Transmission>()
     private val store = Mem()
     private var installed = listOf("nodomain.freeyourgadget.gadgetbridge.nightly", "com.other.app", "nodomain.freeyourgadget.gadgetbridge")
-    private val link = GbLink(store, { installed }) { sent += it }
+    private var allowed = setOf("nodomain.freeyourgadget.gadgetbridge")
+    private val link = GbLink(store, { installed }, { allowed.contains(it) }) { sent += it }
 
     @Test fun registerWithoutAddressSendsNothing() {
         link.register()
@@ -42,6 +43,24 @@ class GbLinkTest {
         assertTrue(sent.isNotEmpty())
         link.learnAddress("EE:FF")
         assertEquals("CC:DD", store.address)
+    }
+
+    @Test fun keyMessagesGoOnlyToAllowedPackages() {
+        store.address = "AA:BB"
+        link.send(BandMessage.Ok("secret"))
+        assertEquals(listOf("nodomain.freeyourgadget.gadgetbridge"), sent.map { it.pkg })
+        assertTrue(PayloadCodec.decode(sent.single().payload!!).contains("secret"))
+    }
+
+    @Test fun noAllowedGadgetbridgeSendsKeylessAndAsksForAllow() {
+        store.address = "AA:BB"; allowed = emptySet()
+        link.send(BandMessage.Ok("secret"))
+        assertEquals(2, sent.size)
+        assertTrue(sent.none { PayloadCodec.decode(it.payload!!).contains("secret") })
+        assertEquals("{\"t\":\"ok\"}", PayloadCodec.decode(sent[0].payload!!))
+        assertEquals(GbLink.Status.ALLOW_GADGETBRIDGE, link.status.value)
+        sent.clear(); link.send(BandMessage.Busy(1))
+        assertTrue(sent.isEmpty())
     }
 
     @Test fun sendCarriesStoredDevice() {

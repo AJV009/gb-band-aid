@@ -28,8 +28,8 @@ class BandSessionTest {
     private val ok = Outcome(true, "Done", "ok")
     private val session = BandSession({ tree }, { id, v, via, n -> calls += listOf(id, v, via, n); gate?.await(); ok }, { now }, { "key${keys++}" })
 
-    private fun run(m: BandMessage) = runBlocking { session.onMessage(m) }
-    private fun hello(): String = (run(BandMessage.Hello(5)).single() as BandMessage.Ok).k
+    private fun run(m: BandMessage, verified: Boolean = false) = runBlocking { session.onMessage(m, verified) }
+    private fun hello(): String = (run(BandMessage.Hello(5), true).single() as BandMessage.Ok).k
     private fun press(k: String, n: Int = 7, id: String = "a", v: Int = 5, via: Safety = Safety.NONE) = BandMessage.Press(id, v, n, via, k)
 
     @Test fun parseAndSerialise() {
@@ -115,6 +115,36 @@ class BandSessionTest {
         now += 11_000L
         run(press(k, n = 7))
         assertEquals(6, calls.size)
+    }
+
+    @Test fun unverifiedHelloKeepsCurrentKey() {
+        val k = hello()
+        assertEquals(listOf<BandMessage>(BandMessage.Ok(k)), run(BandMessage.Hello(5), false))
+        assertEquals(listOf(BandMessage.Busy(7), BandMessage.Result(7, ok)), run(press(k)))
+    }
+
+    @Test fun refusalsAreRateLimitedAndStopSendingTree() {
+        hello()
+        for (n in 1..5) assertEquals(2, run(press("bad", n = n)).size)
+        assertEquals(listOf<BandMessage>(BandMessage.Result(6, Outcome.fail(Outcome.SLOW_DOWN))), run(press("bad", n = 6)))
+        now += 11_000L
+        assertEquals(2, run(press("bad", n = 7)).size)
+    }
+
+    @Test fun refusalsDoNotUseUpPressSlots() {
+        val k = hello()
+        for (n in 1..5) run(press("bad", n = n)); for (n in 1..4) run(press(k, n = 10 + n, v = 4))
+        for (n in 1..5) run(press(k, n = 20 + n))
+        assertEquals(5, calls.size)
+    }
+
+    @Test fun throwingSendDoesNotHangResends() = runBlocking {
+        val k = hello(); var boom = true
+        try { session.handle(press(k)) { if (boom && it is BandMessage.Busy) throw IllegalStateException("x") } } catch (e: IllegalStateException) { }
+        boom = false
+        val out = mutableListOf<BandMessage>()
+        session.handle(press(k)) { out += it }
+        assertEquals(BandMessage.Result(7, ok), out.last())
     }
 
     @Test fun reRegisterOnSchedule() {

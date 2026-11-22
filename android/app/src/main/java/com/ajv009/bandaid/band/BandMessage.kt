@@ -14,10 +14,10 @@ sealed interface BandMessage {
     /** Band pressed item [id] shown at tree version [v]; [n] is its sequence number, [via] how it was confirmed, [k] the press key it was given. */
     data class Press(val id: String, val v: Int, val n: Int, val via: Safety, val k: String) : BandMessage
 
-    /** The whole display tree (no URLs or secrets) and the press key [k] for this band session. */
+    /** The whole display tree (no URLs or secrets) and the press key [k] for this band session (empty = withheld). */
     data class TreeMsg(val tree: Tree, val k: String) : BandMessage
 
-    /** The band's tree is current; [k] is the press key for this band session. */
+    /** The band's tree is current; [k] is the press key for this band session (empty = withheld). */
     data class Ok(val k: String) : BandMessage
 
     /** Press [n] is running. */
@@ -26,10 +26,20 @@ sealed interface BandMessage {
     /** What press [n] came to. */
     data class Result(val n: Int, val outcome: Outcome) : BandMessage
 
-    /** The message as JSON text. */
+    /** True for the replies that carry the press key. */
+    val carriesKey: Boolean get() = (this is Ok || this is TreeMsg)
+
+    /** A copy of a key-bearing reply without its key (other messages unchanged). */
+    fun withoutKey(): BandMessage = when (this) {
+        is Ok -> Ok("")
+        is TreeMsg -> TreeMsg(tree, "")
+        else -> this
+    }
+
+    /** The message as JSON text; an empty key is left out. */
     fun toJson(): String = when (this) {
-        is TreeMsg -> TreeJson.display(tree).let { JSONObject().put("t", "tree").put("v", it.get("version")).put("root", it.get("root")).put("k", k) }
-        is Ok -> JSONObject().put("t", "ok").put("k", k)
+        is TreeMsg -> TreeJson.display(tree).let { JSONObject().put("t", "tree").put("v", it.get("version")).put("root", it.get("root")).apply { if (k.isNotEmpty()) put("k", k) } }
+        is Ok -> JSONObject().put("t", "ok").apply { if (k.isNotEmpty()) put("k", k) }
         is Busy -> JSONObject().put("t", "busy").put("n", n)
         is Result -> JSONObject().put("t", "result").put("n", n).put("ok", outcome.ok)
             .put("title", outcome.title).put("text", outcome.text)
