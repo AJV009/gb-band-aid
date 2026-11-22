@@ -85,4 +85,38 @@ class TreeTest {
     @Test fun idsLookRight() {
         assertTrue(Regex("n_[0-9a-z]{8}").matches(Tree.newId()))
     }
+
+    @Test fun malformedRootDoesNotThrow() {
+        val missing = TreeJson.fromJson(JSONObject("{\"version\":4}"))
+        assertEquals(Tree(4, Tree.default().root), missing)
+        val act = TreeJson.fromJson(JSONObject(
+            "{\"version\":2,\"root\":{\"id\":\"x\",\"kind\":\"action\",\"label\":\"X\"}}"))
+        assertEquals("root", act.root.id)
+        assertEquals("x", act.root.children.single().id)
+    }
+
+    @Test fun nonObjectChildKeptAndFlagged() {
+        val j = JSONObject("{\"root\":{\"id\":\"root\",\"kind\":\"folder\",\"label\":\"R\",\"children\":[5]}}")
+        val t = TreeJson.fromJson(j)
+        val kid = t.root.children.single() as Action
+        assertEquals("Unreadable item", kid.label)
+        assertEquals("server missing", t.problems(emptyList())[kid.id])
+    }
+
+    @Test fun missingIdGetsGeneratedAndNullColorStaysNull() {
+        val j = JSONObject("{\"root\":{\"id\":\"root\",\"kind\":\"folder\",\"label\":\"R\",\"children\":" +
+            "[{\"kind\":\"action\",\"label\":\"A\",\"color\":null}]}}")
+        val a = TreeJson.fromJson(j).root.children.single() as Action
+        assertTrue(Regex("n_[0-9a-z]{8}").matches(a.id))
+        assertNull(a.color)
+    }
+
+    @Test fun moveRootRefused() {
+        assertEquals(base, base.move("root", "f_garage", 0))
+    }
+
+    @Test fun tilesRoundTrip() {
+        val t = base.update(garage.copy(layout = com.ajv009.bandaid.tree.Layout.TILES))
+        assertEquals(t, TreeJson.fromJson(JSONObject(TreeJson.toJson(t).toString())))
+    }
 }

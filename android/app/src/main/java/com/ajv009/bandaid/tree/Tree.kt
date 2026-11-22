@@ -93,13 +93,15 @@ data class Tree(val version: Int, val root: Folder) {
     private fun allFolders(f: Folder): List<Folder> = listOf(f) + f.children.filterIsInstance<Folder>().flatMap(::allFolders)
 
     companion object {
+        private val rnd = SecureRandom()
+        private const val ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
+
         /** The tree before anything is stored: an empty root menu. */
         fun default() = Tree(1, Folder("root", "Band-Aid", Layout.ROWS, emptyList()))
 
         /** A fresh item id: "n_" plus 8 random base36 characters. */
         fun newId(): String {
-            val rnd = SecureRandom()
-            return "n_" + (1..8).map { "0123456789abcdefghijklmnopqrstuvwxyz"[rnd.nextInt(36)] }.joinToString("")
+            return "n_" + (1..8).map { ALPHABET[rnd.nextInt(36)] }.joinToString("")
         }
     }
 }
