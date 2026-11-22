@@ -14,7 +14,11 @@ data class Hook(
     val name: String = "",
     val url: String = "",
     val token: String = "",
+    val kind: Kind = Kind.WEBHOOK,
 ) {
+    /** What the saved address speaks: the `bandaid-trigger/1` protocol, or a plain webhook. */
+    enum class Kind { TRIGGER, WEBHOOK }
+
     /** The name, or the URL's host when the name is blank. */
     val label: String get() = name.ifBlank { runCatching { URI(url.trim()).host }.getOrNull() ?: url.ifBlank { "Unnamed" } }
 
@@ -39,6 +43,7 @@ data class Hook(
         /** [seal] encrypts each token for storage; tokens are never stored in plain text. */
         fun listToJson(list: List<Hook>, seal: (String) -> String): String = JSONArray(list.map {
             JSONObject().put("id", it.id).put("name", it.name).put("url", it.url)
+                .put("kind", it.kind.name.lowercase())
                 .put("token", if (it.token.isEmpty()) "" else seal(it.token))
         }).toString()
 
@@ -51,6 +56,7 @@ data class Hook(
                     id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
                     name = o.optString("name"),
                     url = o.optString("url"),
+                    kind = if (o.optString("kind") == "trigger") Kind.TRIGGER else Kind.WEBHOOK,
                     token = o.optString("token").takeIf(String::isNotEmpty)?.let(open) ?: "",
                 )
             }
