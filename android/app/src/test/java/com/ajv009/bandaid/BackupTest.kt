@@ -94,4 +94,36 @@ class BackupTest {
         val result = Backup.import(o.toString(), empty) as ImportResult.Ok
         assertEquals(history, result.snapshot.history)
     }
+
+    @Test fun oneBadServerKeepsTheGoodOnes() {
+        val o = JSONObject(Backup.export(full))
+        o.getJSONArray("servers").put(1).put(JSONObject.NULL).put("text")
+        val result = Backup.import(o.toString(), empty) as ImportResult.Ok
+        assertEquals(listOf(home, ha), result.snapshot.settings.hooks)
+        assertEquals(3, result.skipped)
+    }
+
+    @Test fun oneBadRouteKeepsTheGoodOnes() {
+        val o = JSONObject(Backup.export(full))
+        o.getJSONObject("voice").getJSONArray("routes").put(7)
+        val result = Backup.import(o.toString(), empty) as ImportResult.Ok
+        assertEquals(settings.routes, result.snapshot.settings.routes)
+        assertEquals(1, result.skipped)
+    }
+
+    @Test fun summaryShowsCountsAndNames() {
+        val ok = Backup.import(Backup.export(full), empty) as ImportResult.Ok
+        val lines = Backup.summary(ok)
+        assertTrue(lines.toString(), "Servers: 2 (Home, Lights hub)" in lines)
+        assertTrue("Allowed apps: 1 (com.example.gb)" in lines)
+        assertTrue("Buttons: 2" in lines)
+        assertTrue("History: 2" in lines)
+        assertTrue("Voice settings" in lines)
+    }
+
+    @Test fun summaryOnlyListsReplacedSectionsAndSkips() {
+        val o = JSONObject().put("format", "bandaid-backup/1").put("servers", org.json.JSONArray().put(1))
+        val lines = Backup.summary(Backup.import(o.toString(), full) as ImportResult.Ok)
+        assertEquals(listOf("Servers: 0", "Unreadable entries skipped: 1"), lines)
+    }
 }

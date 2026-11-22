@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +40,9 @@ import com.ajv009.bandaid.band.GbLink.Status
 import com.ajv009.bandaid.ui.Format
 import com.ajv009.bandaid.ui.Hint
 import com.ajv009.bandaid.ui.Section
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The band link: what Gadgetbridge needs from you (an address, a one-time Allow), the band's address, when the
@@ -49,6 +53,7 @@ fun LinkCard() {
     val context = LocalContext.current
     val app = App.get(context)
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val status by app.gb.status.collectAsStateWithLifecycle()
     val targets by app.gb.targets.collectAsStateWithLifecycle()
     val pending by app.callers.pending.collectAsStateWithLifecycle()
@@ -86,8 +91,8 @@ fun LinkCard() {
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
             )
-            Button({ focus.clearFocus(); app.gb.setBandAddress(address); saves++ }, Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
-                enabled = address.trim() != stored) { Text("Save") }
+            Button({ focus.clearFocus(); app.gb.setBandAddress(address.trim().uppercase()); saves++ }, Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
+                enabled = address.trim().uppercase() != stored) { Text("Save") }
         }
         if (status == Status.NEEDS_ADDRESS) Hint("Copy it from Gadgetbridge (your band's card). It is also kept from the band's first message.")
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -96,8 +101,15 @@ fun LinkCard() {
                 Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton({
-                Thread { app.gb.register() }.start()
-                Toast.makeText(context, "Registered again", Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    withContext(Dispatchers.IO) { app.gb.register() }
+                    Toast.makeText(context, when (app.gb.status.value) {
+                        Status.NEEDS_ADDRESS -> "Band address needed first"
+                        Status.NO_GADGETBRIDGE -> "Gadgetbridge not found"
+                        Status.ALLOW_GADGETBRIDGE -> "Allow Gadgetbridge first"
+                        Status.SENT -> "Registered again"
+                    }, Toast.LENGTH_SHORT).show()
+                }
             }, Modifier.heightIn(min = 48.dp)) { Text("Re-register") }
         }
     }

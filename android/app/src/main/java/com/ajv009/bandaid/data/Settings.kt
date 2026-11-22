@@ -28,8 +28,8 @@ data class SettingsState(
 ) {
     fun hook(id: String?): Hook? = hooks.firstOrNull { it.id == id }
 
-    /** The default webhook, when one is chosen and it has a URL. */
-    val defaultHook: Hook? get() = hook(defaultHookId)?.takeIf { it.url.isNotBlank() }
+    /** The default webhook, when one is chosen, has a URL and is a webhook (trigger servers get no dictations). */
+    val defaultHook: Hook? get() = hook(defaultHookId)?.takeIf { it.url.isNotBlank() && it.kind == Hook.Kind.WEBHOOK }
 
     /** Whether anything (default webhook or a keyword route) can receive dictations. */
     val anyWebhook: Boolean get() = defaultHook != null || (routesEnabled && Router.usable(routes, hooks).isNotEmpty())

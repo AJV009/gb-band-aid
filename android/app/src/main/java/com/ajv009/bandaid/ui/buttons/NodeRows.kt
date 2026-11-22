@@ -101,13 +101,13 @@ fun NodeRows(nodes: List<Node>, servers: List<Hook>, problems: Map<String, Strin
                     .graphicsLayer { translationY = if (lifted) offset else shift }
                     .then(if (lifted) Modifier.shadow(6.dp) else Modifier)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh.takeIf { lifted } ?: Color.Transparent),
-            ) { NodeRow(node, servers, problems[node.id], actions, handle) }
+            ) { NodeRow(node, servers, problems[node.id], actions, handle, i, nodes.size) }
         }
     }
 }
 
 @Composable
-private fun NodeRow(node: Node, servers: List<Hook>, problem: String?, actions: RowActions, handle: Modifier) {
+private fun NodeRow(node: Node, servers: List<Hook>, problem: String?, actions: RowActions, handle: Modifier, index: Int, count: Int) {
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().height(ROW_HEIGHT)
@@ -126,12 +126,14 @@ private fun NodeRow(node: Node, servers: List<Hook>, problem: String?, actions: 
         }
         if (node is Folder) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.DragHandle, "Drag to reorder", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Filled.DragHandle, "Drag to reorder (or use Move up / Move down in the menu)", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
             DropdownMenu(menu, { menu = false }) {
                 if (node is Folder) DropdownMenuItem({ Text("Rename or layout") }, { menu = false; actions.edit(node) })
+                DropdownMenuItem({ Text("Move up") }, { menu = false; actions.reorder(node.id, index - 1) }, enabled = index > 0)
+                DropdownMenuItem({ Text("Move down") }, { menu = false; actions.reorder(node.id, index + 1) }, enabled = index < count - 1)
                 DropdownMenuItem({ Text("Move to…") }, { menu = false; actions.move(node) })
                 DropdownMenuItem({ Text("Delete", color = MaterialTheme.colorScheme.error) }, { menu = false; actions.delete(node) })
             }

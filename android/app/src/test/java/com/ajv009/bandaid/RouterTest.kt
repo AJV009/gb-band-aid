@@ -127,4 +127,14 @@ class RouterTest {
         assertNull(Hook.nameProblem("Nothing Phone", hooks))   // only the whole name is reserved
         assertEquals("l3400.example.net", Hook(url = "https://l3400.example.net:8805/api/voice").label)
     }
+
+    @Test
+    fun triggerServersNeverGetVoice() {
+        val trigger = Hook(id = "trg", name = "Trig", url = "https://trg", kind = Hook.Kind.TRIGGER)
+        val r = listOf(Route(id = "rt", keywords = "garage", hookId = "trg"))
+        assertNull(Router.match("Garage open", r, listOf(trigger)))
+        val s = SettingsState(hooks = listOf(trigger), defaultHookId = "trg", routes = r, routesEnabled = true)
+        assertNull(Router.target("Garage open", s))
+        assertNull(s.defaultHook)
+    }
 }

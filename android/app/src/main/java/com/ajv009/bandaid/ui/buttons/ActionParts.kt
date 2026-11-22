@@ -2,7 +2,7 @@ package com.ajv009.bandaid.ui.buttons
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +34,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ajv009.bandaid.routing.Hook
 import com.ajv009.bandaid.tree.Safety
+
+private val COLOR_NAMES = mapOf<String?, String>(null to "Default colour", "#0061FE" to "Blue", "#21C96D" to "Green",
+    "#7A4DFF" to "Purple", "#F9BF39" to "Amber", "#FE394E" to "Red")
 
 /** Drop-down of saved servers (no "Nothing" choice); [selectedId] that no longer exists reads as removed. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +71,11 @@ fun AppearancePicker(color: String?, icon: String?, onColor: (String?) -> Unit, 
         Text("Colour", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BandIcons.colors.forEach { c ->
-                Box(Modifier.size(48.dp).clickable { onColor(c) }, contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(48.dp).selectable(selected = c == color, role = Role.RadioButton) { onColor(c) }
+                        .semantics { contentDescription = COLOR_NAMES[c] ?: "Colour" },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Box(
                         Modifier.size(36.dp).clip(CircleShape).background(BandIcons.color(c))
                             .border(if (c == color) 3.dp else 1.dp, if (c == color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
@@ -80,11 +90,12 @@ fun AppearancePicker(color: String?, icon: String?, onColor: (String?) -> Unit, 
                 Box(
                     Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
                         .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                        .clickable { onIcon(name) },
+                        .selectable(selected = on, role = Role.RadioButton) { onIcon(name) }
+                        .semantics { contentDescription = "Icon " + (name ?: "none") },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (name == null) Text("None", style = MaterialTheme.typography.labelSmall)
-                    else Icon(BandIcons.all.getValue(name), name, tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                    else Icon(BandIcons.all.getValue(name), null, tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

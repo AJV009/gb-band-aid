@@ -22,11 +22,15 @@ import com.ajv009.bandaid.routing.Hook
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HookPicker(label: String, hooks: List<Hook>, selectedId: String?, modifier: Modifier = Modifier, onSelect: (String?) -> Unit) {
+fun HookPicker(
+    label: String, hooks: List<Hook>, selectedId: String?, modifier: Modifier = Modifier, allHooks: List<Hook> = hooks,
+    onSelect: (String?) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     val shown = when {
         selectedId == null -> Hook.NOTHING
-        else -> hooks.firstOrNull { it.id == selectedId }?.label ?: "Deleted webhook, choose another"
+        else -> hooks.firstOrNull { it.id == selectedId }?.label
+            ?: if (allHooks.any { it.id == selectedId }) "Not a webhook server, choose another" else "Deleted webhook, choose another"
     }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier) {
         OutlinedTextField(

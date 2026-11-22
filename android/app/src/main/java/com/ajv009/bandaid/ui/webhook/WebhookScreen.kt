@@ -49,7 +49,7 @@ fun WebhookScreen(open: (WebhookPage) -> Unit, openServers: () -> Unit) {
 
         Section("Default webhook") {
             Hint("Gets every dictation that no keyword route takes. With \"Nothing\", the watch just shows the text.")
-            HookPicker("Default webhook", s.hooks.filter { it.kind == Hook.Kind.WEBHOOK }, s.defaultHookId, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { id ->
+            HookPicker("Default webhook", s.hooks.filter { it.kind == Hook.Kind.WEBHOOK }, s.defaultHookId, Modifier.fillMaxWidth().padding(horizontal = 16.dp), allHooks = s.hooks) { id ->
                 app.settings.update { it.copy(defaultHookId = id) }
             }
             Hint("Webhook servers show up here once you add them under Setup.")

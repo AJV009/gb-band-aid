@@ -32,9 +32,9 @@ object Router {
         return s.defaultHook?.let { Target(it, null) }
     }
 
-    /** Routes that are on, have keywords, and point at a saved webhook that still exists. */
+    /** Routes that are on, have keywords, and point at a saved webhook (not a trigger server) that still exists. */
     fun usable(routes: List<Route>, hooks: List<Hook>): List<Pair<Route, Hook>> = routes.filter { it.enabled }
-        .mapNotNull { r -> hooks.firstOrNull { it.id == r.hookId && it.url.isNotBlank() }?.let { r to it } }
+        .mapNotNull { r -> hooks.firstOrNull { it.id == r.hookId && it.url.isNotBlank() && it.kind == Hook.Kind.WEBHOOK }?.let { r to it } }
         .filter { it.first.keywordList.isNotEmpty() }
 
     fun match(transcript: String, routes: List<Route>, hooks: List<Hook>): RouteMatch? {
