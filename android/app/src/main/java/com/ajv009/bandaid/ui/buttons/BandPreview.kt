@@ -108,7 +108,8 @@ private fun DrawScope.rows(f: Folder, k: Kit) {
         val icon = when (n) { is Action -> k.icons[n.icon]; is Folder -> k.folderIcon; is Label -> null }
         icon?.let { glyph(it, Offset(16f, y + 20f), 24f) }
         val x = if (icon != null) 50f else 18f
-        label(k, n.label, Offset(x, y + 4f), 186f - (x - 4f) - 28f, 56f, 28f, if (n is Label) DIM else Color.White, center = false, lines = 1)
+        val w = if (n is Label) 158f else 186f - (x - 4f) - 28f // a label has no chevron: x+14, w 158
+        label(k, n.label, Offset(x, y + 4f), w, 56f, 28f, if (n is Label) DIM else Color.White, center = false, lines = 1)
         if (n is Folder) glyph(k.chevron, Offset(162f, y + 20f), 24f)
     }
 }

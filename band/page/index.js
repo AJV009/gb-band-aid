@@ -1,10 +1,12 @@
 // Folder page: the folder's rows or tiles, from the cached tree at once, then live state from the phone.
+// Every action is a key fob: the tree's press style (hold2 / hold) runs through lib/holdui.js.
 
 import { open, release, globals } from '../lib/link.js'
 import { findFolder, folderSig, folderTitle } from '../lib/tree.js'
 import { contentHeight, cooling, capItems, goneFolderPlan, blockedText, COOLDOWN_MS, COLORS } from '../lib/layout.js'
 import { hookSideButton, continueBack, leaveBack } from '../lib/side.js'
 import { blackBg, text, notice, toast, drawItem } from '../lib/ui.js'
+import { HoldUI } from '../lib/holdui.js'
 
 const NOTICE_NOKEY = 'Allow Gadgetbridge in the Band-Aid phone app'
 
@@ -38,43 +40,43 @@ Page({
     if (!folder) return this.leave()
     this.sig = folderSig(folder)
     this.draw(folder, status === 'ok' || status === 'wait')
-    const go = g.confirmed
-    g.confirmed = null
-    if (go && Date.now() - go.t < 5000 && !this.run(go.id, 'confirm')) {
-      toast(blockedText(this.session.status(), !!this.session.pending))
-    }
   },
 
   draw(folder, phoneOk) {
     const kids = capItems(folder.children || [])
-    text({ x: 24, y: 14, w: 146, h: 28, text: folderTitle(this.session.tree.root, this.folderId), text_size: 18, color: COLORS.grey, text_style: hmUI.text_style.ELLIPSIS })
+    const title = folderTitle(this.session.tree.root, this.folderId)
+    text({ x: 24, y: 14, w: 146, h: 28, text: title, text_size: 18, color: COLORS.grey, text_style: hmUI.text_style.ELLIPSIS })
     const mode = folder.layout === 'tiles' ? 'tiles' : 'rows'
-    const ctx = {
-      mode: mode, phoneOk: phoneOk,
-      onTap: (it) => this.onTap(it), onHold: (it) => this.onHold(it),
-    }
-    kids.forEach((it, i) => { this.labels[it.id] = drawItem(it, i, ctx).label })
-    hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: contentHeight(mode, kids.length) - 1, w: 194, h: 1, color: 0x000000 })
+    const pageH = contentHeight(mode, kids.length)
+    this.style = this.session.style()
+    this.hold = new HoldUI({
+      style: this.style, title: title, atRoot: !this.folderId, pageH: pageH,
+      canStart: () => this.ready(),
+      onBlocked: () => toast(this.whyNot()),
+      onFire: (id, via) => { if (!this.run(id, via)) toast(blockedText(this.session.status(), !!this.session.pending)) },
+      onOpen: (item) => this.open(item.id),
+    })
+    const ctx = { mode: mode, phoneOk: phoneOk, onTouch: (kind, item, info) => this.hold.touch(kind, item, info) }
+    kids.forEach((it, i) => {
+      const d = drawItem(it, i, ctx)
+      this.labels[it.id] = d.label
+      this.hold.add(it, d.rect)
+    })
+    hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: pageH - 1, w: 194, h: 1, color: 0x000000 })
   },
 
-  onTap(item) {
-    const g = globals()
-    if (item.kind === 'more') return
-    if (item.kind === 'folder') return this.open(item.id)
-    if (cooling(Date.now(), g.cool || 0) || this.session.pending) return
+  /** True when a press could be sent now (phone linked, nothing running, not cooling down). */
+  ready() {
+    return !cooling(Date.now(), globals().cool || 0) && !this.session.pending && this.session.status() === 'ok'
+  },
+
+  /** Why touching an action did nothing (toast). */
+  whyNot() {
     const st = this.session.status()
-    if (st === 'none') return toast('Phone app not reachable')
-    if (st !== 'ok') return toast('Connecting...')
-    if (item.safety === 'confirm') {
-      return hmApp.gotoPage({ url: 'page/confirm', param: JSON.stringify({ id: item.id, label: item.label }) })
-    }
-    if (item.safety === 'hold') return
-    this.run(item.id, 'tap')
-  },
-
-  onHold(item) {
-    if (this.session.status() === 'wait') return toast('Still connecting...')
-    this.run(item.id, 'hold')
+    if (this.session.pending) return 'Another press is running'
+    if (st === 'none') return 'Phone app not reachable'
+    if (st !== 'ok') return 'Still connecting...'
+    return 'Try again'
   },
 
   /** The folder is gone: unwind the real page stack to the root (reload only when already there); no-op while a back chain runs. */
@@ -88,9 +90,9 @@ Page({
     hmApp.gotoPage({ url: 'page/index', param: JSON.stringify({ folder: id, depth: this.depth + 1 }) })
   },
 
-  /** Sends the press and marks the row busy; false when it could not be sent. */
+  /** Sends the press ([via] = the tree's style) and marks the item busy; false when it could not be sent. */
   run(id, via) {
-    if (this.session.pending || this.session.status() !== 'ok') return false
+    if (!this.ready()) return false
     if (this.session.press(id, via) === null) return false
     const l = this.labels[id]
     if (l) l.setProperty(hmUI.prop.TEXT, '...')
@@ -108,6 +110,7 @@ Page({
     if (!this.alive || this.passthrough) return
     if (ev.e === 'result') {
       globals().cool = Date.now() + COOLDOWN_MS
+      if (this.hold) this.hold.destroy()
       hmApp.gotoPage({ url: 'page/result', param: JSON.stringify(ev) })
     } else if (ev.e === 'phone') {
       const t = this.session.tree
@@ -117,12 +120,13 @@ Page({
       const f = findFolder(this.session.tree.root, this.folderId)
       if (this.view === 'empty' || this.view === 'notice') this.reload({})
       else if (!f) this.leave()
-      else if (folderSig(f) !== this.sig) this.reload({})
+      else if (folderSig(f) !== this.sig || this.session.style() !== this.style) this.reload({})
     }
   },
 
   onDestroy() {
     this.alive = false
+    if (this.hold) this.hold.destroy()
     release(this.handler)
   },
 })

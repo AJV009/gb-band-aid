@@ -147,3 +147,17 @@ test('nokey state also retries every 10 s, so allowing Gadgetbridge takes effect
   assert.equal(r.s.status(), 'ok')
   r.fire(10000); assert.equal(retries, 2)
 })
+
+test('press style follows the tree; negative v is echoed as is in hello and press', () => {
+  const tree = { version: -5, press: 'hold', root: TREE.root }
+  const r = rig({ tree, seq: 1 }); r.s.start(); r.s.onOpenAck()
+  assert.deepEqual(r.sent.at(-1), { t: 'hello', v: -5 })
+  assert.equal(r.s.style(), 'hold')
+  r.s.receive({ t: 'ok', k: 'K' })
+  r.s.press('a', r.s.style())
+  assert.equal(r.sent.at(-1).v, -5)
+  assert.equal(r.sent.at(-1).via, 'hold')
+  r.s.receive({ t: 'tree', tree: { version: 6, root: TREE.root }, k: 'K' })
+  assert.equal(r.s.style(), 'hold2')
+  assert.equal(rig().s.style(), 'hold2')
+})

@@ -162,4 +162,10 @@ class TreeTest {
         assertFalse(kids.getJSONObject(1).has("risky"))
         assertFalse(garageKids.getJSONObject(0).has("safety"))
     }
+
+    /** The wire version is +/-version, so a stored 0 or negative version must never reach the band. */
+    @Test fun versionClampedToAtLeastOneOnRead() {
+        for (v in listOf(0, -3)) assertEquals(1, TreeJson.fromJson(JSONObject("{\"version\":$v}")).version)
+        assertEquals(7, TreeJson.fromJson(JSONObject("{\"version\":7}")).version)
+    }
 }

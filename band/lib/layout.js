@@ -3,7 +3,6 @@
 export const COLORS = {
   row: 0x1f1f20, press: 0x333333, red: 0xfe394e, blue: 0x0061fe, grey: 0x959595, dim: 0x6a6a6a, white: 0xffffff,
 }
-export const HOLD_MS = 1000
 export const COOLDOWN_MS = 1000
 export const TOP = 48
 
@@ -18,12 +17,6 @@ export function contentHeight(layout, count) {
   const h = layout === 'tiles' ? TOP + Math.ceil(count / 2) * 96 + 8 : TOP + count * 72 + 8
   return Math.max(368, h)
 }
-
-/** Share of the hold done after [elapsed] ms (0..1). */
-export function holdFraction(elapsed) { return Math.max(0, Math.min(1, elapsed / HOLD_MS)) }
-
-/** True once the hold has lasted the full time. */
-export function holdDone(elapsed) { return elapsed >= HOLD_MS }
 
 /** True while [now] is before [until] (taps ignored after any state change). */
 export function cooling(now, until) { return now < until }
@@ -58,7 +51,7 @@ export function resultBody(p) {
   return [p.title, p.text].filter((s) => typeof s === 'string' && s !== '').join('\n')
 }
 
-/** Toast for a confirmed press that could not be sent ([busy] = another press is running). */
+/** Toast for a fired press that could not be sent ([busy] = another press is running). */
 export function blockedText(status, busy) {
   if (busy) return 'Another press is running - not sent'
   if (status === 'none') return 'Phone app not reachable - not sent'
@@ -76,10 +69,33 @@ export function capItems(kids) {
   return kids.slice(0, MAX_ITEMS).concat([{ id: '_more', kind: 'more', label: '+' + n + ' more - reorganise on phone' }])
 }
 
-/** Hold-fill width and corner radius after [elapsed] ms on a [rowW] wide item; square until 2 x 16 px wide. */
-export function fillSpec(elapsed, rowW) {
-  const w = Math.max(1, Math.round(rowW * holdFraction(elapsed)))
-  return w >= 32 ? { w: w, radius: 16 } : { w: 1, radius: 0 }
+/** Hold bar width at [frac] (0..1) of the hold on a [w] wide item: inside an 8 px margin, at least 6 px. */
+export function barWidth(frac, w) {
+  return Math.max(6, Math.round((w - 16) * Math.max(0, Math.min(1, frac))))
+}
+
+/**
+ * Where an item's parts go (rw-contract "Mirror numbers"): {icon:{x,y}|null, label:{x,y,w,h}, chevron:{x,y}|null}.
+ * [kind] 'action' | 'folder' | 'label' (also 'more'); [noIcon] only matters for rows.
+ */
+export function itemBoxes(mode, r, kind, noIcon) {
+  const dim = kind === 'label' || kind === 'more'
+  const folder = kind === 'folder'
+  if (mode === 'tiles') {
+    if (dim) return { icon: null, label: { x: r.x + 2, y: r.y + 2, w: 88, h: 88 }, chevron: null }
+    return { icon: { x: r.x + 22, y: r.y + 4 }, label: { x: r.x + 2, y: r.y + 52, w: 88, h: 38 },
+      chevron: folder ? { x: r.x + 64, y: r.y + 4 } : null }
+  }
+  if (dim) return { icon: null, label: { x: r.x + 14, y: r.y + 4, w: 158, h: 56 }, chevron: null }
+  const lx = noIcon ? 14 : 46
+  return { icon: noIcon ? null : { x: r.x + 12, y: r.y + 20 }, label: { x: r.x + lx, y: r.y + 4, w: 186 - lx - 28, h: 56 },
+    chevron: folder ? { x: r.x + 158, y: r.y + 20 } : null }
+}
+
+/** Full-width prompt box [h] high, centred on item rect [r], kept inside a page [pageH] high. */
+export function promptRect(r, h, pageH) {
+  const y = Math.round(r.y + r.h / 2 - h / 2)
+  return { x: 0, y: Math.max(0, Math.min(pageH - h, y)), w: 194, h: h }
 }
 
 /** Side button: {act:'back', steps} on click/release inside a folder at [depth], 'ignore' for its other actions, 'default' (exit) at root. */

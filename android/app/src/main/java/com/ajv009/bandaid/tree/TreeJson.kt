@@ -21,7 +21,7 @@ object TreeJson {
             null -> Tree.default().root
             else -> Tree.default().root.copy(children = listOf(node))
         }
-        return Tree(json.optInt("version", 1), root)
+        return Tree(json.optInt("version", 1).coerceAtLeast(1), root) // wire version is +/-version: never 0 or negative
     }
 
     /**

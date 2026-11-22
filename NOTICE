@@ -21,5 +21,5 @@ Speech models are not bundled. The app downloads them from Hugging Face on reque
 
 - Tabler Icons v3.52.0 (outline icons), Copyright (c) 2020-2026 Paweł Kuna, MIT License; the SVGs used are in
   tools/icons/svg/ with the licence text in tools/icons/LICENSE-tabler.txt. The icon set in band/assets/band7/
-  and android/app/src/main/res/drawable-nodpi/ is rendered from them (tools/gen-band-icons.py). The two car-rear
-  glyphs and the door panel are the project's own, drawn in or adapted from Tabler's style.
+  and android/app/src/main/res/drawable-nodpi/ is rendered from them (tools/gen-band-icons.py). The two car-hatch
+  glyphs (rear view, tailgate closed / lifted) are the project's own, drawn in Tabler's style.

@@ -1,7 +1,8 @@
 // Widget helpers for the pages (hmUI). Layout numbers come from layout.js.
 
-import { COLORS, rowRect, tileRect, fillSpec, holdDone, labelColor, bgColor, movedTooFar } from './layout.js'
+import { COLORS, rowRect, tileRect, labelColor, bgColor, itemBoxes } from './layout.js'
 import { iconSrc } from './icons.js'
+import { fitText } from './label.js'
 
 /** Black full-screen background, so list pages never show a stale frame. */
 export function blackBg(h) {
@@ -34,78 +35,60 @@ function toast(msg) {
 }
 export { toast }
 
-/**
- * Draws [item] (folder or action) as a row or tile number [i].
- * ctx: {mode: 'rows'|'tiles', phoneOk, onTap(item), onHold(item)}. Every widget of the item takes the touch events. Returns {label} for busy marking.
- */
-const FILL_COLOR = 0x5a1a22
+let lineH = 0
 
+/** True when [s] fits two wrapped lines of 18 px in 88 px (hmUI.getTextLayout; a character count if it is missing). */
+export function tileFits(s) {
+  try {
+    const m = (t) => hmUI.getTextLayout(t, { text_size: 18, text_width: 88, wrapped: 1 })
+    if (!lineH) lineH = m('Ag').height
+    const h = m(s).height
+    if (typeof h === 'number' && typeof lineH === 'number' && lineH > 0) return h <= lineH * 2 + 1
+  } catch (e) { /* no text layout on this firmware */ }
+  return s.length <= 18
+}
+
+/**
+ * Draws [item] as row / tile number [i]: one GROUP (background, icon, label, chevron, red outline when risky) and,
+ * for actions and folders only, ONE transparent overlay IMG that takes all touch events.
+ * ctx: {mode: 'rows'|'tiles', phoneOk, onTouch(kind 'down'|'move'|'up', item, info)}. Returns {label, rect}.
+ */
 export function drawItem(item, i, ctx) {
   const tile = ctx.mode === 'tiles'
   const r = tile ? tileRect(i) : rowRect(i)
-  const risky = item.safety === 'hold' || item.safety === 'confirm'
-  const bg = hmUI.createWidget(hmUI.widget.FILL_RECT, { x: r.x, y: r.y, w: r.w, h: r.h, radius: 16, color: bgColor(item) })
-  const hit = [bg]
-  const more = item.kind === 'more'
-  const fill = item.safety === 'hold'
-    ? hmUI.createWidget(hmUI.widget.FILL_RECT, { x: r.x, y: r.y, w: 1, h: r.h, radius: 0, color: FILL_COLOR })
-    : null
-  if (fill) hit.push(fill)
-  if (risky) {
-    hit.push(hmUI.createWidget(hmUI.widget.STROKE_RECT, { x: r.x, y: r.y, w: r.w, h: r.h, radius: 16, line_width: 2, color: COLORS.red }))
-  }
-  const icon = more ? null : iconSrc(item.icon || (item.kind === 'folder' ? 'folder' : tile ? 'star' : ''), tile ? 48 : 24)
-  const color = more ? COLORS.dim : labelColor(item, ctx.phoneOk)
-  let label
-  if (tile) {
-    if (icon) hit.push(hmUI.createWidget(hmUI.widget.IMG, { x: r.x + 22, y: r.y + 6, src: icon }))
-    label = text({ x: r.x + 2, y: r.y + 56, w: r.w - 4, h: 34, text: item.label, text_size: 18, color: color, text_style: hmUI.text_style.ELLIPSIS })
-  } else {
-    if (icon) hit.push(hmUI.createWidget(hmUI.widget.IMG, { x: r.x + 12, y: r.y + 20, src: icon }))
-    label = text({ x: r.x + (icon ? 46 : 14), y: r.y + 4, w: r.w - (icon ? 46 : 14) - 28, h: 56, text: item.label,
-      color: color, align_h: hmUI.align.LEFT, text_style: hmUI.text_style.ELLIPSIS })
-  }
-  if (item.kind === 'folder') {
+  const inert = item.kind === 'label' || item.kind === 'more'
+  const iconName = item.icon || (item.kind === 'folder' ? 'folder' : tile ? 'star' : '')
+  const icon = inert ? null : iconSrc(iconName, tile ? 48 : 24)
+  const b = itemBoxes(ctx.mode, r, item.kind, !icon)
+  const g = hmUI.createWidget(hmUI.widget.GROUP, { x: r.x, y: r.y, w: r.w, h: r.h })
+  const at = (p) => ({ x: p.x - r.x, y: p.y - r.y })
+  g.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: r.w, h: r.h, radius: 16, color: bgColor(inert ? null : item) })
+  if (icon && b.icon) g.createWidget(hmUI.widget.IMG, Object.assign(at(b.icon), { src: icon }))
+  if (b.chevron) {
     const ch = iconSrc('chevron', 24)
-    if (ch) hit.push(hmUI.createWidget(hmUI.widget.IMG, { x: r.x + r.w - 28, y: r.y + (tile ? 4 : 20), src: ch }))
+    if (ch) g.createWidget(hmUI.widget.IMG, Object.assign(at(b.chevron), { src: ch }))
   }
-  hit.push(label)
-  if (!more) attach(hit, item, r, fill, ctx)
-  return { label: label }
+  const lb = at(b.label)
+  const color = inert ? COLORS.dim : labelColor(item, ctx.phoneOk)
+  const label = g.createWidget(hmUI.widget.TEXT, tile
+    ? { x: lb.x, y: lb.y, w: b.label.w, h: inert ? b.label.h : 40, text: fitText(item.label, tileFits), text_size: 18, color: color,
+      align_h: hmUI.align.CENTER_H, align_v: hmUI.align.CENTER_V, text_style: hmUI.text_style.WRAP }
+    : { x: lb.x, y: lb.y, w: b.label.w, h: b.label.h, text: item.label, text_size: 28, color: color,
+      align_h: hmUI.align.LEFT, align_v: hmUI.align.CENTER_V, text_style: hmUI.text_style.ELLIPSIS })
+  if (item.risky === true && !inert) {
+    g.createWidget(hmUI.widget.STROKE_RECT, { x: 0, y: 0, w: r.w, h: r.h, radius: 16, line_width: 2, color: COLORS.red })
+  }
+  if (!inert) touchLayer(g, r.w, r.h, (kind, info) => ctx.onTouch(kind, item, info))
+  return { label: label, rect: r }
 }
 
-function attach(targets, item, r, fill, ctx) {
-  let down = null
-  let tick = 0
-  const paint = (el) => {
-    const f = fillSpec(el, r.w)
-    fill.setProperty(hmUI.prop.MORE, { x: r.x, y: r.y, w: f.w, h: r.h, radius: f.radius, color: FILL_COLOR })
+/** A transparent IMG covering [w] x [h] of [parent] (a GROUP) that reports down / move / up to [on]. */
+export function touchLayer(parent, w, h, on) {
+  const hit = parent.createWidget(hmUI.widget.IMG, { x: 0, y: 0, w: w, h: h })
+  hit.addEventListener(hmUI.event.CLICK_DOWN, (info) => on('down', info))
+  if (hmUI.event.MOVE !== undefined) {
+    try { hit.addEventListener(hmUI.event.MOVE, (info) => on('move', info)) } catch (e) { /* firmware rejects MOVE: up still checks */ }
   }
-  const stop = () => { if (tick) { timer.stopTimer(tick); tick = 0 } if (fill) paint(0) }
-  const start = () => {
-    if (tick) return
-    const t0 = Date.now()
-    tick = timer.createTimer(0, 100, () => {
-      const el = Date.now() - t0
-      if (holdDone(el)) { stop(); down = null; ctx.onHold(item) }
-      else paint(el)
-    }, {})
-  }
-  targets.forEach((w) => {
-    w.addEventListener(hmUI.event.CLICK_DOWN, (info) => { down = info; if (fill && ctx.phoneOk) start() })
-    // A slide (list scroll) cancels the hold as soon as it travels past MOVE_LIMIT from the down point.
-    if (hmUI.event.MOVE !== undefined) {
-      try {
-        w.addEventListener(hmUI.event.MOVE, (info) => { if (movedTooFar(down, info)) { stop(); down = null } })
-      } catch (e) { /* firmware rejects MOVE on this widget: keep CLICK_DOWN/UP only */ }
-    }
-    w.addEventListener(hmUI.event.CLICK_UP, (info) => {
-      const moved = movedTooFar(down, info)
-      stop()
-      if (!down || moved) { down = null; return }
-      down = null
-      if (item.safety === 'hold' && item.kind !== 'folder') { if (!ctx.phoneOk) ctx.onTap(item) }
-      else ctx.onTap(item)
-    })
-  })
+  hit.addEventListener(hmUI.event.CLICK_UP, (info) => on('up', info))
+  return hit
 }

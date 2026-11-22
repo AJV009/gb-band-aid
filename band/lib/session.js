@@ -1,6 +1,7 @@
 // Link state machine: hello handshake, press key, sequence numbers, timeouts. No device APIs, so testable.
 
 import { helloText, pressText } from './proto.js'
+import { pressStyle } from './press.js'
 
 export const HELLO_TIMEOUT_MS = 3000
 export const PRESS_TIMEOUT_MS = 15000
@@ -52,6 +53,9 @@ export class Session {
   onOpenAck() {
     this.d.send(helloText(this.tree ? this.tree.version : 0))
   }
+
+  /** Press style of the tree held ('hold2' | 'hold'); a press must send it as via. */
+  style() { return pressStyle(this.tree && this.tree.press) }
 
   /** 'wait' | 'none' | 'nokey' | 'ok'. */
   status() { return this.state }
@@ -105,7 +109,7 @@ export class Session {
     }, PRESS_TIMEOUT_MS)
   }
 
-  /** Sends a press of [id] ('tap' | 'confirm' | 'hold'); returns its n, or null when it can't run. */
+  /** Sends a press of [id] with [via] = style(); returns its n, or null when it can't run. */
   press(id, via) {
     if (this.state !== 'ok' || !this.key || !this.tree || this.pending) return null
     this.seq += 1

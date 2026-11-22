@@ -1,11 +1,11 @@
 // Band <-> phone JSON messages: encode what the band sends, parse what the phone sends.
 
-/** `hello` with the tree version held in the cache (0 = none). */
+/** `hello` with the opaque tree version held in the cache (0 = none; may be negative). */
 export function helloText(v) {
   return JSON.stringify({ t: 'hello', v: v || 0 })
 }
 
-/** `press` of item [id] at tree version [v]; [n] sequence, [via] tap|confirm|hold, [k] the phone's key. */
+/** `press` of item [id] at tree version [v]; [n] sequence, [via] hold2|hold, [k] the phone's key. */
 export function pressText(id, v, n, via, k) {
   return JSON.stringify({ t: 'press', id: id, v: v, n: n, via: via, k: k })
 }
@@ -19,9 +19,11 @@ export function parseIn(text) {
   switch (o.t) {
     case 'ok': return { t: 'ok', k: k }
     case 'tree': {
-      const src = o.tree && typeof o.tree === 'object' ? o.tree : { version: o.v, root: o.root }
+      const src = o.tree && typeof o.tree === 'object' ? o.tree : { version: o.v, root: o.root, press: o.press }
       if (!src.root || typeof src.root !== 'object') return null
-      return { t: 'tree', tree: { version: src.version | 0, root: src.root }, k: k }
+      // version is opaque (negative when the style is 'hold'): keep it exactly, never test its sign.
+      const press = (src.press || o.press) === 'hold' ? 'hold' : 'hold2'
+      return { t: 'tree', tree: { version: src.version | 0, root: src.root, press: press }, k: k }
     }
     case 'busy': return typeof o.n === 'number' ? { t: 'busy', n: o.n } : null
     case 'result':

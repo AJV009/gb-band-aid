@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  rowRect, tileRect, contentHeight, holdFraction, holdDone, parseColor, cooling, labelColor, bgColor,
-  capItems, MAX_ITEMS, fillSpec, sideAction, actionName, goneFolderPlan,
+  rowRect, tileRect, contentHeight, parseColor, cooling, labelColor, bgColor,
+  capItems, MAX_ITEMS, barWidth, itemBoxes, promptRect, sideAction, actionName, goneFolderPlan,
 } from '../lib/layout.js'
 import { iconSrc } from '../lib/icons.js'
 
@@ -21,14 +21,6 @@ test('contentHeight covers the last item plus a margin, at least a screen', () =
   assert.equal(contentHeight('rows', 1), 368)
   assert.equal(contentHeight('rows', 8), 48 + 8 * 72 + 8)
   assert.equal(contentHeight('tiles', 8), 48 + 4 * 96 + 8)
-})
-
-test('hold: fraction grows over 1 s, done only at 1 s', () => {
-  assert.equal(holdFraction(0), 0)
-  assert.equal(holdFraction(500), 0.5)
-  assert.equal(holdFraction(5000), 1)
-  assert.equal(holdDone(999), false)
-  assert.equal(holdDone(1000), true)
 })
 
 test('parseColor accepts #RRGGBB, falls back otherwise', () => {
@@ -75,11 +67,31 @@ test('capItems keeps 30 and adds a +N more row', () => {
   assert.equal(c[29].id, 'i29')
 })
 
-test('fillSpec: square-cornered sliver until wide enough for the radius', () => {
-  assert.deepEqual(fillSpec(0, 186), { w: 1, radius: 0 })
-  assert.deepEqual(fillSpec(100, 186), { w: 1, radius: 0 })
-  assert.deepEqual(fillSpec(500, 186), { w: 93, radius: 16 })
-  assert.deepEqual(fillSpec(1000, 186), { w: 186, radius: 16 })
+test('barWidth: hold bar grows across the item inside an 8 px margin, never below 6 px', () => {
+  assert.equal(barWidth(0, 92), 6)
+  assert.equal(barWidth(0.5, 92), 38)
+  assert.equal(barWidth(1, 186), 170)
+  assert.equal(barWidth(3, 186), 170)
+})
+
+test('itemBoxes: the contract numbers the phone preview mirrors', () => {
+  const t = tileRect(1)
+  assert.deepEqual(itemBoxes('tiles', t, 'action'), {
+    icon: { x: 121, y: 52 }, label: { x: 101, y: 100, w: 88, h: 38 }, chevron: null })
+  assert.deepEqual(itemBoxes('tiles', t, 'folder').chevron, { x: 163, y: 52 })
+  assert.deepEqual(itemBoxes('tiles', t, 'label'), { icon: null, label: { x: 101, y: 50, w: 88, h: 88 }, chevron: null })
+  const r = rowRect(0)
+  assert.deepEqual(itemBoxes('rows', r, 'action'), {
+    icon: { x: 16, y: 68 }, label: { x: 50, y: 52, w: 112, h: 56 }, chevron: null })
+  assert.deepEqual(itemBoxes('rows', r, 'action', true).label, { x: 18, y: 52, w: 144, h: 56 })
+  assert.deepEqual(itemBoxes('rows', r, 'folder').chevron, { x: 162, y: 68 })
+  assert.deepEqual(itemBoxes('rows', r, 'label'), { icon: null, label: { x: 18, y: 52, w: 158, h: 56 }, chevron: null })
+})
+
+test('promptRect: full width, centred on the item, kept inside the page', () => {
+  assert.deepEqual(promptRect(rowRect(2), 120, 368), { x: 0, y: 164, w: 194, h: 120 })
+  assert.deepEqual(promptRect(rowRect(0), 120, 368), { x: 0, y: 20, w: 194, h: 120 })
+  assert.deepEqual(promptRect({ x: 4, y: 330, w: 186, h: 64 }, 120, 400), { x: 0, y: 280, w: 194, h: 120 })
 })
 
 test('sideAction: back `depth` pages on click/release in a folder, swallow other actions, default at root', () => {

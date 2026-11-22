@@ -1,4 +1,4 @@
-// Lookups in the display tree the phone sends (folders hold `children`; actions have `safety`).
+// Lookups in the display tree the phone sends (folders hold `children`; actions, folders and `label` items).
 
 /** The folder with [id] (root when id is empty), or null. */
 export function findFolder(root, id) {
