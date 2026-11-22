@@ -7,15 +7,19 @@ export const PRESS_TIMEOUT_MS = 15000
 export const RETRY_MS = 10000
 
 /**
- * deps: send(text), retry() (optional), emit(event), save(tree, seq), setTimer(fn, ms) -> id, clearTimer(id).
+ * deps: send(text), retry() (optional), emit(event), save(tree, seq), setTimer(fn, ms) -> id, clearTimer(id),
+ * now() (optional, ms; default Date.now).
  * cached: {tree, seq} from the last run. Events: {e:'phone', status}, {e:'tree'}, {e:'busy', n}, {e:'result', ok, title, text}.
  * status(): 'wait' (hello sent) | 'none' (no answer) | 'nokey' (phone gave no press key) | 'ok'.
+ * seq starts at the larger of the cached counter and the wall clock in seconds, so a reinstalled app (empty
+ * cache) never reuses a number the phone has already seen.
  */
 export class Session {
   constructor(deps, cached) {
     this.d = deps
     this.tree = cached && cached.tree ? cached.tree : null
-    this.seq = cached && cached.seq ? cached.seq : 0
+    const now = deps.now ? deps.now() : Date.now()
+    this.seq = Math.max(cached && cached.seq ? cached.seq : 0, Math.floor(now / 1000))
     this.key = ''
     this.state = 'wait'
     this.pending = null
@@ -33,12 +37,12 @@ export class Session {
     }, HELLO_TIMEOUT_MS)
   }
 
-  /** While no phone answers, ask again every RETRY_MS (deps.retry re-sends the channel open). */
+  /** While no phone answers (or it gave no key), ask again every RETRY_MS (deps.retry re-sends the channel open). */
   armRetry() {
     this.d.clearTimer(this.retryTimer)
     this.retryTimer = this.d.setTimer(() => {
       this.retryTimer = 0
-      if (this.state !== 'none') return
+      if (this.state !== 'none' && this.state !== 'nokey') return
       if (this.d.retry) this.d.retry()
       this.armRetry()
     }, RETRY_MS)
@@ -76,6 +80,7 @@ export class Session {
       this.d.save(this.tree, this.seq)
     }
     this.setState(this.key ? 'ok' : 'nokey')
+    if (!this.key) this.armRetry()
     if (m.t === 'tree') this.d.emit({ e: 'tree' })
   }
 

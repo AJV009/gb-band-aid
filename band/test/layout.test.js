@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  rowRect, tileRect, contentHeight, holdFraction, holdDone, parseColor, cooling, labelColor,
+  rowRect, tileRect, contentHeight, holdFraction, holdDone, parseColor, cooling, labelColor, bgColor,
   capItems, MAX_ITEMS, fillSpec, sideAction, actionName, goneFolderPlan,
 } from '../lib/layout.js'
 import { iconSrc } from '../lib/icons.js'
@@ -43,12 +43,17 @@ test('cooling is true until the deadline', () => {
   assert.equal(cooling(2000, 1500), false)
 })
 
-test('labelColor: risky red, no-phone grey, else item colour or white', () => {
-  assert.equal(labelColor({ safety: 'hold' }, true), 0xfe394e)
-  assert.equal(labelColor({ safety: 'confirm' }, true), 0xfe394e)
+test('labelColor: white with the phone, grey without (risky items keep white text)', () => {
+  assert.equal(labelColor({ safety: 'hold' }, true), 0xffffff)
+  assert.equal(labelColor({ safety: 'confirm' }, true), 0xffffff)
   assert.equal(labelColor({ safety: 'none' }, false), 0x6a6a6a)
-  assert.equal(labelColor({ safety: 'none', color: '#00FF00' }, true), 0x00ff00)
-  assert.equal(labelColor({ safety: 'none' }, true), 0xffffff)
+  assert.equal(labelColor({ safety: 'none', color: '#00FF00' }, true), 0xffffff)
+})
+
+test('bgColor: the item colour as background, default row colour otherwise', () => {
+  assert.equal(bgColor({ color: '#00FF00' }), 0x00ff00)
+  assert.equal(bgColor({ color: 'nonsense' }), 0x1f1f20)
+  assert.equal(bgColor({}), 0x1f1f20)
 })
 
 test('iconSrc maps known names to sized files, unknown to null', () => {

@@ -34,11 +34,36 @@ export function parseColor(s, fallback) {
   return m ? parseInt(m[1], 16) : fallback
 }
 
-/** Label colour: grey with no phone, red for hold/confirm, else the item's colour or white. */
+/** Label colour: white, grey with no phone. Risky items are marked by their red outline, not the text. */
 export function labelColor(item, phoneOk) {
-  if (!phoneOk) return COLORS.dim
-  if (item.safety === 'hold' || item.safety === 'confirm') return COLORS.red
-  return parseColor(item.color, COLORS.white)
+  return phoneOk ? COLORS.white : COLORS.dim
+}
+
+/** Row / tile background: the item's colour, else the default row colour. */
+export function bgColor(item) {
+  return parseColor(item && item.color, COLORS.row)
+}
+
+/** Touch travel (|dx| + |dy|) beyond which a touch is a scroll, not a tap or hold. */
+export const MOVE_LIMIT = 8
+
+/** True when [info] lies more than MOVE_LIMIT px from the touch-down point [down]. */
+export function movedTooFar(down, info) {
+  if (!down || !info) return false
+  return Math.abs(info.x - down.x) + Math.abs(info.y - down.y) > MOVE_LIMIT
+}
+
+/** Result text: title and text on their own lines, skipping empty parts. */
+export function resultBody(p) {
+  return [p.title, p.text].filter((s) => typeof s === 'string' && s !== '').join('\n')
+}
+
+/** Toast for a confirmed press that could not be sent ([busy] = another press is running). */
+export function blockedText(status, busy) {
+  if (busy) return 'Another press is running - not sent'
+  if (status === 'none') return 'Phone app not reachable - not sent'
+  if (status === 'wait') return 'Still connecting - not sent'
+  return 'Phone app not ready - not sent'
 }
 
 /** Most items drawn per folder (widget-memory limit on the band); the phone preview should mirror it. */

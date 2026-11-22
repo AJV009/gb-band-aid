@@ -12,6 +12,7 @@ export function hookSideButton() {
   g.keyHooked = true
   try {
     hmApp.registerKeyEvent((key, action) => {
+      // TODO remove before release: logs raw key values for the on-device session.
       console.log('side key', key, action)
       const r = sideKey(g, Date.now(), g.page, actionName(action, hmApp.action))
       if (r.steps > 0) goBackSteps(r.steps)

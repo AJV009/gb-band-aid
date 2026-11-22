@@ -2,7 +2,7 @@
 
 import { open, release, globals } from '../lib/link.js'
 import { findFolder, folderSig, folderTitle } from '../lib/tree.js'
-import { contentHeight, cooling, capItems, goneFolderPlan, COOLDOWN_MS, COLORS } from '../lib/layout.js'
+import { contentHeight, cooling, capItems, goneFolderPlan, blockedText, COOLDOWN_MS, COLORS } from '../lib/layout.js'
 import { hookSideButton, continueBack, leaveBack } from '../lib/side.js'
 import { blackBg, text, notice, toast, drawItem } from '../lib/ui.js'
 
@@ -40,7 +40,9 @@ Page({
     this.draw(folder, status === 'ok' || status === 'wait')
     const go = g.confirmed
     g.confirmed = null
-    if (go && Date.now() - go.t < 5000) this.run(go.id, 'confirm')
+    if (go && Date.now() - go.t < 5000 && !this.run(go.id, 'confirm')) {
+      toast(blockedText(this.session.status(), !!this.session.pending))
+    }
   },
 
   draw(folder, phoneOk) {
@@ -86,12 +88,13 @@ Page({
     hmApp.gotoPage({ url: 'page/index', param: JSON.stringify({ folder: id, depth: this.depth + 1 }) })
   },
 
-  /** Sends the press and marks the row busy. */
+  /** Sends the press and marks the row busy; false when it could not be sent. */
   run(id, via) {
-    if (this.session.pending || this.session.status() !== 'ok') return
-    if (this.session.press(id, via) === null) return
+    if (this.session.pending || this.session.status() !== 'ok') return false
+    if (this.session.press(id, via) === null) return false
     const l = this.labels[id]
     if (l) l.setProperty(hmUI.prop.TEXT, '...')
+    return true
   },
 
   reload(extra) {

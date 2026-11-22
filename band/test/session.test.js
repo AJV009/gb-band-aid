@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Session } from '../lib/session.js'
 
-function rig(cached) {
+function rig(cached, now) {
   const sent = [], events = [], saved = []
   let id = 0
   const timers = new Map()
@@ -12,6 +12,7 @@ function rig(cached) {
     save: (tree, seq) => saved.push({ tree, seq }),
     setTimer: (fn, ms) => { timers.set(++id, { fn, ms }); return id },
     clearTimer: (i) => timers.delete(i),
+    now: () => (now === undefined ? 0 : now),
   }
   const s = new Session(deps, cached)
   const fire = (ms) => { for (const [i, t] of [...timers]) if (t.ms === ms) { timers.delete(i); t.fn() } }
@@ -125,5 +126,24 @@ test('no-phone state retries the open every 10 s until connected', () => {
   r.fire(10000); assert.equal(retries, 1)
   r.fire(10000); assert.equal(retries, 2)
   r.s.receive({ t: 'ok', k: 'K' })
+  r.fire(10000); assert.equal(retries, 2)
+})
+
+test('seq starts at the wall clock in seconds when that is ahead of the cache (fresh install)', () => {
+  const a = rig({ tree: TREE, seq: 41 }, 1_700_000_000_000); a.s.start(); a.s.receive({ t: 'ok', k: 'K' })
+  assert.equal(a.s.press('a', 'tap'), 1_700_000_001)
+  const b = rig({ tree: TREE, seq: 1_800_000_000 }, 1_700_000_000_000); b.s.start(); b.s.receive({ t: 'ok', k: 'K' })
+  assert.equal(b.s.press('a', 'tap'), 1_800_000_001)
+})
+
+test('nokey state also retries every 10 s, so allowing Gadgetbridge takes effect without reopening', () => {
+  const r = rig({ tree: TREE, seq: 0 }); let retries = 0
+  r.s.d.retry = () => { retries++ }
+  r.s.start(); r.s.receive({ t: 'ok', k: '' })
+  assert.equal(r.s.status(), 'nokey')
+  r.fire(10000); assert.equal(retries, 1)
+  r.fire(10000); assert.equal(retries, 2)
+  r.s.receive({ t: 'ok', k: 'K' })
+  assert.equal(r.s.status(), 'ok')
   r.fire(10000); assert.equal(retries, 2)
 })

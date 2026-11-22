@@ -4,7 +4,7 @@
     "appId": 5271193,
     "appName": "Band-Aid",
     "appType": "app",
-    "version": { "code": 1, "name": "1.0.0" },
+    "version": { "code": 2, "name": "1.0.1" },
     "icon": "icon.png",
     "vender": "ajv009",
     "description": "Run your phone's buttons from the wrist"

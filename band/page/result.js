@@ -2,7 +2,7 @@
 
 import { globals } from '../lib/link.js'
 import { iconSrc } from '../lib/icons.js'
-import { COLORS } from '../lib/layout.js'
+import { COLORS, resultBody } from '../lib/layout.js'
 import { blackBg, text, bottomButton } from '../lib/ui.js'
 
 const AUTO_BACK_MS = 4000
@@ -27,7 +27,7 @@ Page({
     try { hmUI.setStatusBarVisible(false) } catch (e) { /* older firmware */ }
     blackBg(368)
     hmUI.createWidget(hmUI.widget.IMG, { x: 65, y: 72, src: iconSrc(p.ok ? 'check' : 'cross', 64) })
-    const body = p.text ? p.title + '\n' + p.text : p.title
+    const body = resultBody(p)
     text({ x: 4, y: 152, w: 186, h: 140, text: body, text_size: body.length > 40 ? 22 : 28, align_v: hmUI.align.TOP,
       color: p.ok ? COLORS.white : COLORS.red })
     bottomButton(306, 'Back', COLORS.blue, 0x0986d4, () => this.back())

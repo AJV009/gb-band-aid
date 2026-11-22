@@ -1,6 +1,6 @@
 // Widget helpers for the pages (hmUI). Layout numbers come from layout.js.
 
-import { COLORS, rowRect, tileRect, fillSpec, holdDone, labelColor } from './layout.js'
+import { COLORS, rowRect, tileRect, fillSpec, holdDone, labelColor, bgColor, movedTooFar } from './layout.js'
 import { iconSrc } from './icons.js'
 
 /** Black full-screen background, so list pages never show a stale frame. */
@@ -44,7 +44,7 @@ export function drawItem(item, i, ctx) {
   const tile = ctx.mode === 'tiles'
   const r = tile ? tileRect(i) : rowRect(i)
   const risky = item.safety === 'hold' || item.safety === 'confirm'
-  const bg = hmUI.createWidget(hmUI.widget.FILL_RECT, { x: r.x, y: r.y, w: r.w, h: r.h, radius: 16, color: COLORS.row })
+  const bg = hmUI.createWidget(hmUI.widget.FILL_RECT, { x: r.x, y: r.y, w: r.w, h: r.h, radius: 16, color: bgColor(item) })
   const hit = [bg]
   const more = item.kind === 'more'
   const fill = item.safety === 'hold'
@@ -93,8 +93,12 @@ function attach(targets, item, r, fill, ctx) {
   }
   targets.forEach((w) => {
     w.addEventListener(hmUI.event.CLICK_DOWN, (info) => { down = info; if (fill && ctx.phoneOk) start() })
+    // A slide (list scroll) cancels the hold as soon as it travels past MOVE_LIMIT from the down point.
+    if (hmUI.event.MOVE !== undefined) {
+      w.addEventListener(hmUI.event.MOVE, (info) => { if (movedTooFar(down, info)) { stop(); down = null } })
+    }
     w.addEventListener(hmUI.event.CLICK_UP, (info) => {
-      const moved = down && info && Math.abs(info.y - down.y) + Math.abs(info.x - down.x) > 8
+      const moved = movedTooFar(down, info)
       stop()
       if (!down || moved) { down = null; return }
       down = null
