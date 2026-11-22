@@ -4,6 +4,6 @@ const data = {}
 
 App({
   globalData: data,
-  onCreate() { init(data) },
+  onCreate() { data.pendingBack = 0; init(data) },
   onDestroy() { close() },
 })

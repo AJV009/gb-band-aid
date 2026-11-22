@@ -83,3 +83,22 @@ test('sideAction: back `depth` pages on click/release in a folder, swallow other
   assert.deepEqual(sideAction(0, 'CLICK'), { act: 'default' })
   assert.deepEqual(sideAction(0, 'PRESS'), { act: 'default' })
 })
+
+import { actionName, goneFolderPlan } from '../lib/layout.js'
+
+test('actionName: only a known PRESS / LONG_PRESS is held back, everything else counts as a click', () => {
+  const k = { CLICK: 0, RELEASE: 1, PRESS: 2, LONG_PRESS: 3 }
+  assert.equal(actionName(2, k), 'PRESS')
+  assert.equal(actionName(3, k), 'PRESS')
+  assert.equal(actionName(0, k), 'CLICK')
+  assert.equal(actionName(1, k), 'RELEASE')
+  assert.equal(actionName(99, k), 'CLICK')
+  assert.equal(actionName(2, undefined), 'CLICK')
+  assert.equal(actionName(undefined, {}), 'CLICK')
+})
+
+test('goneFolderPlan: unwind the real stack by going back, never reload at depth', () => {
+  assert.deepEqual(goneFolderPlan(3), { act: 'back', steps: 3 })
+  assert.deepEqual(goneFolderPlan(1), { act: 'back', steps: 1 })
+  assert.deepEqual(goneFolderPlan(0), { act: 'reload' })
+})

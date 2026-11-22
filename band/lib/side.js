@@ -1,6 +1,6 @@
 // Side button: one app-wide key listener. It reads the visible page from globals, so page changes never rewire it.
 
-import { sideAction } from './layout.js'
+import { sideAction, actionName } from './layout.js'
 import { globals } from './link.js'
 
 /** Registers the listener once (guarded by a global flag); never unregistered. g.page = {kind, depth}. */
@@ -13,14 +13,18 @@ export function hookSideButton() {
       console.log('side key', key, action)
       const page = g.page
       if (!page || page.kind !== 'index') return false
-      const a = hmApp.action
-      const name = a && action === a.CLICK ? 'CLICK' : a && action === a.RELEASE ? 'RELEASE' : 'OTHER'
-      const r = sideAction(page.depth, name)
+      const r = sideAction(page.depth, actionName(action, hmApp.action))
       if (r.act === 'default') return false
-      if (r.act === 'back') { g.pendingBack = r.steps - 1; hmApp.goBack() }
+      if (r.act === 'back') goBackSteps(r.steps)
       return true
     })
   } catch (e) { g.keyHooked = false }
+}
+
+/** Goes back [steps] pages: the first now, the rest as each index page is built. */
+export function goBackSteps(steps) {
+  globals().pendingBack = steps - 1
+  hmApp.goBack()
 }
 
 /** Called when an index page is built: continues a multi-page side-button back. True if it went back again. */

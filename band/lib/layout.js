@@ -62,3 +62,17 @@ export function sideAction(depth, action) {
   if (!depth) return { act: 'default' }
   return action === 'CLICK' || action === 'RELEASE' ? { act: 'back', steps: depth } : { act: 'ignore' }
 }
+
+/** 'PRESS' for a known press / long-press constant, 'RELEASE', else 'CLICK' (also when the constants are missing). */
+export function actionName(action, k) {
+  if (k && action !== undefined) {
+    if ((k.PRESS !== undefined && action === k.PRESS) || (k.LONG_PRESS !== undefined && action === k.LONG_PRESS)) return 'PRESS'
+    if (k.RELEASE !== undefined && action === k.RELEASE) return 'RELEASE'
+  }
+  return 'CLICK'
+}
+
+/** What to do when the folder on screen no longer exists at stack [depth]: go back through the real stack. */
+export function goneFolderPlan(depth) {
+  return depth > 0 ? { act: 'back', steps: depth } : { act: 'reload' }
+}
