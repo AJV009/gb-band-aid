@@ -3,11 +3,16 @@
 
 import { PressFlow, PROMPT } from './press.js'
 import { promptText } from './label.js'
-import { COLORS, barWidth, promptRect, movedTooFar } from './layout.js'
+import { COLORS, barWidth, promptRect, promptHeight, movedTooFar } from './layout.js'
 import { touchLayer } from './ui.js'
 
 const TICK_MS = 50
 const PROMPT_BG = 0x3a0f16
+
+/** Page layer offset (scroll position), or null when the firmware doesn't report it. */
+function layerY() {
+  try { const y = hmApp.getLayerY(); return typeof y === 'number' ? y : null } catch (e) { return null }
+}
 
 /**
  * ctx: {style, title, atRoot, pageH, canStart() -> bool, onBlocked(), onFire(id, via), onOpen(item)}.
@@ -22,6 +27,7 @@ export class HoldUI {
     this.bar = null
     this.prompt = null
     this.tap = null
+    this.later = 0
   }
 
   add(item, rect) { this.items[item.id] = { item: item, rect: rect } }
@@ -32,7 +38,7 @@ export class HoldUI {
     if (kind === 'down') {
       if (!this.ctx.canStart()) { this.apply(this.flow.reset()); this.tap = info || {}; return }
       this.tap = null
-      return this.apply(this.flow.down(item.id, Date.now(), info))
+      return this.apply(this.flow.down(item.id, Date.now(), info, layerY()))
     }
     if (kind === 'move') {
       if (this.tap && movedTooFar(this.tap, info)) this.tap = null
@@ -64,7 +70,7 @@ export class HoldUI {
       }
     })
     if (this.flow.busy() && !this.timer) {
-      this.timer = timer.createTimer(TICK_MS, TICK_MS, () => this.apply(this.flow.tick(Date.now())), {})
+      this.timer = timer.createTimer(TICK_MS, TICK_MS, () => this.apply(this.flow.tick(Date.now(), layerY())), {})
     } else if (!this.flow.busy()) this.stopTimer()
   }
 
@@ -90,11 +96,12 @@ export class HoldUI {
   showPrompt(it) {
     this.dropPrompt()
     const msg = promptText(this.ctx.title, it.item.label, this.ctx.atRoot)
-    let h = 120
+    let th = NaN
     try {
       const t = hmUI.getTextLayout(msg, { text_size: 24, text_width: 174, wrapped: 1 })
-      if (t && typeof t.height === 'number') h = Math.max(92, Math.min(300, t.height + 40))
-    } catch (e) { /* keep the default height */ }
+      if (t && typeof t.height === 'number') th = t.height
+    } catch (e) { /* promptHeight falls back to 120 */ }
+    const h = promptHeight(th)
     const r = promptRect(it.rect, h, this.ctx.pageH)
     const g = hmUI.createWidget(hmUI.widget.GROUP, { x: r.x, y: r.y, w: r.w, h: r.h })
     g.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: r.w, h: r.h, radius: 16, color: PROMPT_BG })
@@ -106,7 +113,7 @@ export class HoldUI {
   }
 
   promptTouch(kind, info) {
-    if (kind === 'down') this.apply(this.flow.down(PROMPT, Date.now(), info))
+    if (kind === 'down') this.apply(this.flow.down(PROMPT, Date.now(), info, layerY()))
     else if (kind === 'move') this.apply(this.flow.move(info))
     else this.apply(this.flow.up(Date.now(), info))
   }
@@ -117,11 +124,17 @@ export class HoldUI {
     this.prompt = null
     if (!p) return
     try { p.g.setProperty(hmUI.prop.VISIBLE, false) } catch (e) { /* deleted below anyway */ }
-    let id = 0
-    id = timer.createTimer(30, 0, () => {
-      timer.stopTimer(id)
-      try { hmUI.deleteWidget(p.g) } catch (e) { /* already gone */ }
-    }, {})
+    this.flushLater()
+    this.later = timer.createTimer(30, 0, () => this.flushLater(), {})
+    this.laterGroup = p.g
+  }
+
+  /** Stops the delayed delete and deletes the hidden prompt now. */
+  flushLater() {
+    if (this.later) { timer.stopTimer(this.later); this.later = 0 }
+    const g = this.laterGroup
+    this.laterGroup = null
+    if (g) { try { hmUI.deleteWidget(g) } catch (e) { /* already gone */ } }
   }
 
   stopTimer() {
@@ -132,5 +145,8 @@ export class HoldUI {
   destroy() {
     this.stopTimer()
     this.flow.reset()
+    this.dropBar()
+    this.dropPrompt()
+    this.flushLater()
   }
 }

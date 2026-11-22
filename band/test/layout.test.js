@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   rowRect, tileRect, contentHeight, parseColor, cooling, labelColor, bgColor,
-  capItems, MAX_ITEMS, barWidth, itemBoxes, promptRect, sideAction, actionName, goneFolderPlan,
+  capItems, MAX_ITEMS, barWidth, itemBoxes, promptRect, outlineColor, promptHeight, PROMPT_HEIGHTS, hitSrc, sideAction, actionName, goneFolderPlan,
 } from '../lib/layout.js'
 import { iconSrc } from '../lib/icons.js'
 
@@ -119,4 +119,24 @@ test('goneFolderPlan: unwind the real stack by going back, never reload at depth
   assert.deepEqual(goneFolderPlan(3), { act: 'back', steps: 3 })
   assert.deepEqual(goneFolderPlan(1), { act: 'back', steps: 1 })
   assert.deepEqual(goneFolderPlan(0), { act: 'reload' })
+})
+
+test('outlineColor: red outline, white on a red-ish background', () => {
+  assert.equal(outlineColor(0x1f1f20), 0xfe394e)
+  assert.equal(outlineColor(0x0061fe), 0xfe394e)
+  assert.equal(outlineColor(0xfe394e), 0xffffff)
+  assert.equal(outlineColor(0xe53935), 0xffffff)
+})
+
+test('promptHeight: text height + 40, snapped up to a shipped touch-layer size', () => {
+  assert.equal(promptHeight(20), 92)
+  assert.equal(promptHeight(85), 150)
+  assert.equal(promptHeight(1000), 300)
+  assert.equal(promptHeight(NaN), 120)
+  for (const h of PROMPT_HEIGHTS) assert.ok(h >= 92 && h <= 300)
+})
+
+test('hitSrc: a transparent PNG for every touch target size', () => {
+  assert.equal(hitSrc(186, 64), 'hit_186x64.png')
+  assert.equal(hitSrc(92, 92), 'hit_92x92.png')
 })

@@ -94,10 +94,17 @@ private class Kit(
 
 private fun risky(n: Node) = ((n as? Action)?.does as? Does.ServerAction)?.risky == true
 
-/** The item's rounded background, plus the red outline of a risky one. */
+/** Outline of a risky item: red, white when the background is itself close to red (band: layout.outlineColor). */
+internal fun outline(bg: Color): Color {
+    val d = Math.abs(bg.red - RED.red) + Math.abs(bg.green - RED.green) + Math.abs(bg.blue - RED.blue)
+    return if (d * 255f < 120f) Color.White else RED
+}
+
+/** The item's rounded background, plus the red (or white, on red) outline of a risky one. */
 private fun DrawScope.card(n: Node, at: Offset, size: Size) {
-    drawRoundRect(BandIcons.color((n as? Action)?.color), at, size, CornerRadius(16f))
-    if (risky(n)) drawRoundRect(RED, at + Offset(1f, 1f), Size(size.width - 2f, size.height - 2f), CornerRadius(15f), style = Stroke(2f))
+    val bg = BandIcons.color((n as? Action)?.color)
+    drawRoundRect(bg, at, size, CornerRadius(16f))
+    if (risky(n)) drawRoundRect(outline(bg), at + Offset(1f, 1f), Size(size.width - 2f, size.height - 2f), CornerRadius(15f), style = Stroke(2f))
 }
 
 /** Rows: icon 24 at (12, 20), one line of 28 px text in a 56 high box at x 46 (14 without icon), 28 px kept for the chevron. */

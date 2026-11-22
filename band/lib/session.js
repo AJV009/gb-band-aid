@@ -109,8 +109,9 @@ export class Session {
     }, PRESS_TIMEOUT_MS)
   }
 
-  /** Sends a press of [id] with [via] = style(); returns its n, or null when it can't run. */
-  press(id, via) {
+  /** Sends a press of [id]; via is always style() (the tree's style), never the caller's. Returns n, or null. */
+  press(id) {
+    const via = this.style()
     if (this.state !== 'ok' || !this.key || !this.tree || this.pending) return null
     this.seq += 1
     this.pending = { n: this.seq, id: id, timer: 0 }

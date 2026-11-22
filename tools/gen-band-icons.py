@@ -2,7 +2,7 @@
 """Generates the Band-Aid icon set from tools/icons/icons.json + tools/icons/svg/ (Tabler Icons, MIT).
 
 Writes, white on transparent:
-  band/assets/band7/i_<id>_<24|48|64>.png   (band app) and icon.png (round app icon)
+  band/assets/band7/i_<id>_<24|48|64>.png   (band app), icon.png (round app icon), hit_<w>x<h>.png (touch layers)
   android/app/src/main/res/drawable-nodpi/bi_<id>.png   (64 px, phone: user icons only)
 and rewrites the USER_ICONS / UI_ICONS lists in band/lib/icons.js to match icons.json.
 Needs cairosvg (use a temporary uv venv). Usage: python3 tools/gen-band-icons.py [--sheet out.png]
@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(HERE, 'icons'))
 import app_icon  # noqa: E402
+import hit_png  # noqa: E402
 import cairosvg  # noqa: E402
 
 BAND = os.path.join(ROOT, 'band', 'assets', 'band7')
@@ -91,6 +92,7 @@ def main():
             open(os.path.join(RES, f"bi_{ic['id']}.png"), 'wb').write(png(ic['src'], 64))
     update_icons_js([i['id'] for i in icons if i.get('user')], [i['id'] for i in icons if not i.get('user')])
     app_icon.write_app_icon(os.path.join(BAND, 'icon.png'))
+    hit_png.write_hit_pngs(BAND)
     if '--sheet' in sys.argv:
         sheet(icons, sys.argv[sys.argv.index('--sheet') + 1])
 

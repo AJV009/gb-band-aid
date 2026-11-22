@@ -92,6 +92,26 @@ export function itemBoxes(mode, r, kind, noIcon) {
     chevron: folder ? { x: r.x + 158, y: r.y + 20 } : null }
 }
 
+/** Outline of a risky item: red, or white when the background [bg] is itself close to red. */
+export function outlineColor(bg) {
+  const d = (s) => Math.abs(((bg >> s) & 0xff) - ((COLORS.red >> s) & 0xff))
+  return d(16) + d(8) + d(0) < 120 ? COLORS.white : COLORS.red
+}
+
+/** Prompt heights that ship a transparent touch-layer PNG (hit_194x<h>.png). */
+export const PROMPT_HEIGHTS = [92, 120, 150, 180, 220, 260, 300]
+
+/** Prompt height for wrapped text [textH] px high: textH + 40, snapped up to PROMPT_HEIGHTS (120 when unknown). */
+export function promptHeight(textH) {
+  if (typeof textH !== 'number' || isNaN(textH)) return 120
+  const want = textH + 40
+  for (let i = 0; i < PROMPT_HEIGHTS.length; i++) if (PROMPT_HEIGHTS[i] >= want) return PROMPT_HEIGHTS[i]
+  return PROMPT_HEIGHTS[PROMPT_HEIGHTS.length - 1]
+}
+
+/** Transparent PNG used as the touch layer of a [w] x [h] target (firmware may ignore an IMG with no picture). */
+export function hitSrc(w, h) { return 'hit_' + w + 'x' + h + '.png' }
+
 /** Full-width prompt box [h] high, centred on item rect [r], kept inside a page [pageH] high. */
 export function promptRect(r, h, pageH) {
   const y = Math.round(r.y + r.h / 2 - h / 2)

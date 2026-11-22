@@ -1,6 +1,6 @@
 // Widget helpers for the pages (hmUI). Layout numbers come from layout.js.
 
-import { COLORS, rowRect, tileRect, labelColor, bgColor, itemBoxes } from './layout.js'
+import { COLORS, rowRect, tileRect, labelColor, bgColor, itemBoxes, outlineColor, hitSrc } from './layout.js'
 import { iconSrc } from './icons.js'
 import { fitText } from './label.js'
 
@@ -62,7 +62,8 @@ export function drawItem(item, i, ctx) {
   const b = itemBoxes(ctx.mode, r, item.kind, !icon)
   const g = hmUI.createWidget(hmUI.widget.GROUP, { x: r.x, y: r.y, w: r.w, h: r.h })
   const at = (p) => ({ x: p.x - r.x, y: p.y - r.y })
-  g.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: r.w, h: r.h, radius: 16, color: bgColor(inert ? null : item) })
+  const bg = bgColor(inert ? null : item)
+  g.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: r.w, h: r.h, radius: 16, color: bg })
   if (icon && b.icon) g.createWidget(hmUI.widget.IMG, Object.assign(at(b.icon), { src: icon }))
   if (b.chevron) {
     const ch = iconSrc('chevron', 24)
@@ -71,20 +72,20 @@ export function drawItem(item, i, ctx) {
   const lb = at(b.label)
   const color = inert ? COLORS.dim : labelColor(item, ctx.phoneOk)
   const label = g.createWidget(hmUI.widget.TEXT, tile
-    ? { x: lb.x, y: lb.y, w: b.label.w, h: inert ? b.label.h : 40, text: fitText(item.label, tileFits), text_size: 18, color: color,
+    ? { x: lb.x, y: lb.y, w: b.label.w, h: b.label.h, text: fitText(item.label, tileFits), text_size: 18, color: color,
       align_h: hmUI.align.CENTER_H, align_v: hmUI.align.CENTER_V, text_style: hmUI.text_style.WRAP }
     : { x: lb.x, y: lb.y, w: b.label.w, h: b.label.h, text: item.label, text_size: 28, color: color,
       align_h: hmUI.align.LEFT, align_v: hmUI.align.CENTER_V, text_style: hmUI.text_style.ELLIPSIS })
   if (item.risky === true && !inert) {
-    g.createWidget(hmUI.widget.STROKE_RECT, { x: 0, y: 0, w: r.w, h: r.h, radius: 16, line_width: 2, color: COLORS.red })
+    g.createWidget(hmUI.widget.STROKE_RECT, { x: 0, y: 0, w: r.w, h: r.h, radius: 16, line_width: 2, color: outlineColor(bg) })
   }
   if (!inert) touchLayer(g, r.w, r.h, (kind, info) => ctx.onTouch(kind, item, info))
   return { label: label, rect: r }
 }
 
-/** A transparent IMG covering [w] x [h] of [parent] (a GROUP) that reports down / move / up to [on]. */
+/** A transparent IMG (hit_<w>x<h>.png) covering [w] x [h] of [parent] (a GROUP); reports down / move / up to [on]. */
 export function touchLayer(parent, w, h, on) {
-  const hit = parent.createWidget(hmUI.widget.IMG, { x: 0, y: 0, w: w, h: h })
+  const hit = parent.createWidget(hmUI.widget.IMG, { x: 0, y: 0, w: w, h: h, src: hitSrc(w, h) })
   hit.addEventListener(hmUI.event.CLICK_DOWN, (info) => on('down', info))
   if (hmUI.event.MOVE !== undefined) {
     try { hit.addEventListener(hmUI.event.MOVE, (info) => on('move', info)) } catch (e) { /* firmware rejects MOVE: up still checks */ }

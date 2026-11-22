@@ -53,7 +53,7 @@ Page({
       style: this.style, title: title, atRoot: !this.folderId, pageH: pageH,
       canStart: () => this.ready(),
       onBlocked: () => toast(this.whyNot()),
-      onFire: (id, via) => { if (!this.run(id, via)) toast(blockedText(this.session.status(), !!this.session.pending)) },
+      onFire: (id) => { if (!this.run(id)) toast(blockedText(this.session.status(), !!this.session.pending)) },
       onOpen: (item) => this.open(item.id),
     })
     const ctx = { mode: mode, phoneOk: phoneOk, onTouch: (kind, item, info) => this.hold.touch(kind, item, info) }
@@ -90,10 +90,10 @@ Page({
     hmApp.gotoPage({ url: 'page/index', param: JSON.stringify({ folder: id, depth: this.depth + 1 }) })
   },
 
-  /** Sends the press ([via] = the tree's style) and marks the item busy; false when it could not be sent. */
-  run(id, via) {
+  /** Sends the press (via = the tree's style, set by the session) and marks the item busy; false when it could not be sent. */
+  run(id) {
     if (!this.ready()) return false
-    if (this.session.press(id, via) === null) return false
+    if (this.session.press(id) === null) return false
     const l = this.labels[id]
     if (l) l.setProperty(hmUI.prop.TEXT, '...')
     return true

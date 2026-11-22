@@ -104,3 +104,42 @@ test('lifting far from the down point after the prompt appeared cancels it (MOVE
   assert.deepEqual(f.up(1800, { x: 52, y: 51 }), [])
   assert.equal(f.state, 'armed')
 })
+
+test('hold2: one continuous 10 s hold never fires; the prompt waits for the finger to lift', () => {
+  const f = new PressFlow('hold2')
+  f.down('a', 0, P)
+  const fx = []
+  for (let t = 50; t <= 10000; t += 50) fx.push(...f.tick(t))
+  assert.equal(fx.some((e) => e.type === 'fire'), false)
+})
+
+test('hold2: a down on the prompt before the first finger lifted is ignored', () => {
+  const f = new PressFlow('hold2')
+  f.down('a', 0, P); f.tick(750)
+  assert.deepEqual(f.down(PROMPT, 800, P), [])
+  assert.equal(f.state, 'armed')
+  assert.equal(f.tick(1600).some((e) => e.type === 'fire'), false)
+  f.up(1700, P)
+  assert.deepEqual(types(f.down(PROMPT, 1800, P)), ['start'])
+})
+
+test('a scroll of the page layer (> 4 px) cancels a running hold even without MOVE events', () => {
+  const f = new PressFlow('hold')
+  f.down('a', 0, P, -100)
+  assert.equal(f.tick(100, -103)[0].type, 'fill')
+  assert.deepEqual(f.tick(200, -110), [{ type: 'cancel', target: 'a' }])
+  assert.equal(f.tick(800, -110).length, 0)
+  const g = new PressFlow('hold2')
+  g.down('a', 0, P, 0)
+  assert.deepEqual(g.tick(760, -30), [{ type: 'cancel', target: 'a' }])
+  assert.equal(g.state, 'idle')
+})
+
+test('MOVE without numeric coordinates counts as moved once a hold runs', () => {
+  const f = new PressFlow('hold')
+  assert.deepEqual(f.move({}), [])
+  f.down('a', 0, P)
+  assert.deepEqual(f.move({}), [{ type: 'cancel', target: 'a' }])
+  f.down('a', 1000, P)
+  assert.deepEqual(f.move(undefined), [{ type: 'cancel', target: 'a' }])
+})
