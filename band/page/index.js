@@ -3,7 +3,7 @@
 import { open, release, globals } from '../lib/link.js'
 import { findFolder, folderSig, folderTitle } from '../lib/tree.js'
 import { contentHeight, cooling, capItems, goneFolderPlan, COOLDOWN_MS, COLORS } from '../lib/layout.js'
-import { hookSideButton, continueBack, goBackSteps } from '../lib/side.js'
+import { hookSideButton, continueBack, leaveBack } from '../lib/side.js'
 import { blackBg, text, notice, toast, drawItem } from '../lib/ui.js'
 
 const NOTICE_NOKEY = 'Allow Gadgetbridge in the Band-Aid phone app'
@@ -75,11 +75,11 @@ Page({
     this.run(item.id, 'hold')
   },
 
-  /** The folder is gone: unwind the real page stack to the root (reload only when already there). */
+  /** The folder is gone: unwind the real page stack to the root (reload only when already there); no-op while a back chain runs. */
   leave() {
     const plan = goneFolderPlan(this.depth)
-    if (plan.act === 'back') { this.passthrough = true; goBackSteps(plan.steps) }
-    else this.reload({ folder: null, depth: 0 })
+    if (plan.act !== 'back') return this.reload({ folder: null, depth: 0 })
+    if (leaveBack(plan.steps)) this.passthrough = true
   },
 
   open(id) {

@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rowRect, tileRect, contentHeight, holdFraction, holdDone, parseColor, cooling, labelColor } from '../lib/layout.js'
+import {
+  rowRect, tileRect, contentHeight, holdFraction, holdDone, parseColor, cooling, labelColor,
+  capItems, MAX_ITEMS, fillSpec, sideAction, actionName, goneFolderPlan,
+} from '../lib/layout.js'
 import { iconSrc } from '../lib/icons.js'
 
 test('rows: 186x64 at x4, 72 pitch from y48', () => {
@@ -55,7 +58,6 @@ test('iconSrc maps known names to sized files, unknown to null', () => {
   assert.equal(iconSrc(null, 24), null)
 })
 
-import { capItems, MAX_ITEMS, fillSpec, sideAction } from '../lib/layout.js'
 
 test('capItems keeps 30 and adds a +N more row', () => {
   const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: 'i' + i, label: 'L' + i, kind: 'action' }))
@@ -84,7 +86,6 @@ test('sideAction: back `depth` pages on click/release in a folder, swallow other
   assert.deepEqual(sideAction(0, 'PRESS'), { act: 'default' })
 })
 
-import { actionName, goneFolderPlan } from '../lib/layout.js'
 
 test('actionName: only a known PRESS / LONG_PRESS is held back, everything else counts as a click', () => {
   const k = { CLICK: 0, RELEASE: 1, PRESS: 2, LONG_PRESS: 3 }
