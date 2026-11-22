@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -53,7 +54,7 @@ fun EntryCard(entry: Entry) {
     val app = App.get(context)
     val scope = rememberCoroutineScope()
     var expanded by rememberSaveable(entry.id) { mutableStateOf(false) }
-    val headline = entry.transcript?.ifBlank { "(nothing heard)" }
+    val headline = if (entry.source == Source.BAND_BUTTON) entry.label?.ifBlank { null } ?: "(button)" else entry.transcript?.ifBlank { "(nothing heard)" }
         ?: entry.error ?: if (entry.delivery != Delivery.OFF) "(audio sent to webhook)" else "(no transcript)"
 
     ElevatedCard(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
@@ -88,10 +89,10 @@ fun EntryCard(entry: Entry) {
 private fun Details(entry: Entry) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    if (entry.shown.isNotBlank() && entry.shown != entry.transcript) {
+    if (entry.source != Source.BAND_BUTTON && entry.shown.isNotBlank() && entry.shown != entry.transcript) {
         Text("Shown: ${entry.shown}", style = small, color = muted)
     }
-    entry.serverReply?.let { Text("Server replied: $it", style = small, color = muted) }
+    entry.serverReply?.let { Text(if (entry.source == Source.BAND_BUTTON) "Answer: $it" else "Server replied: $it", style = small, color = muted) }
     entry.error?.takeIf { entry.transcript != null || entry.delivery == Delivery.FAILED }?.let {
         Text(it, style = small, color = MaterialTheme.colorScheme.error)
     }
@@ -107,8 +108,8 @@ private fun MetaRow(entry: Entry) {
     // Wraps on narrow screens: "sent to <route>" can make the line long
     FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(
-            if (entry.source == Source.WATCH) Icons.Filled.Watch else Icons.Filled.PhoneAndroid,
-            contentDescription = if (entry.source == Source.WATCH) "From the watch" else "Phone mic test",
+            when (entry.source) { Source.WATCH -> Icons.Filled.Watch; Source.BAND_BUTTON -> Icons.Filled.TouchApp; else -> Icons.Filled.PhoneAndroid },
+            contentDescription = when (entry.source) { Source.WATCH -> "From the watch"; Source.BAND_BUTTON -> "Band button"; else -> "Phone mic test" },
             tint = muted, modifier = Modifier.size(16.dp),
         )
         val engine = entry.engine?.let { ModelCatalog.byId(it)?.title ?: it }
@@ -121,6 +122,11 @@ private fun MetaRow(entry: Entry) {
 @Composable
 private fun DeliveryLabel(entry: Entry, style: androidx.compose.ui.text.TextStyle) {
     val to = entry.route?.ifBlank { null }?.let { " to $it" }.orEmpty()
+    if (entry.source == Source.BAND_BUTTON) {
+        val ok = entry.delivery == Delivery.SENT
+        Text(if (ok) "· done" else "· failed", style = style, color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        return
+    }
     val (text, color) = when (entry.delivery) {
         Delivery.OFF -> return
         Delivery.SENDING -> "· sending$to…" to MaterialTheme.colorScheme.onSurfaceVariant

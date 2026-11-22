@@ -14,7 +14,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,11 +39,13 @@ import com.ajv009.bandaid.routing.Hook
  * Name, URL and secret of one saved webhook. The secret field starts empty: empty keeps the saved secret, so nobody
  * has to retype a long one. [onDelete] is null for a webhook that isn't saved yet; deleting asks first.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HookEditor(hook: Hook, others: List<Hook>, onSave: (Hook) -> Unit, onCancel: () -> Unit, onDelete: (() -> Unit)?) {
     val focus = LocalFocusManager.current
     var name by rememberSaveable(hook.id) { mutableStateOf(hook.name) }
     var url by rememberSaveable(hook.id) { mutableStateOf(hook.url) }
+    var kind by rememberSaveable(hook.id) { mutableStateOf(hook.kind) }
     var token by rememberSaveable(hook.id) { mutableStateOf("") }
     var removeToken by rememberSaveable(hook.id) { mutableStateOf(false) }
     var showToken by rememberSaveable(hook.id) { mutableStateOf(false) }
@@ -48,6 +54,13 @@ fun HookEditor(hook: Hook, others: List<Hook>, onSave: (Hook) -> Unit, onCancel:
     val wide = Modifier.fillMaxWidth()
 
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SingleChoiceSegmentedButtonRow(wide) {
+            Hook.Kind.entries.forEachIndexed { i, k ->
+                SegmentedButton(kind == k, { kind = k }, SegmentedButtonDefaults.itemShape(i, Hook.Kind.entries.size)) {
+                    Text(if (k == Hook.Kind.TRIGGER) "Trigger server" else "Webhook", maxLines = 1)
+                }
+            }
+        }
         OutlinedTextField(
             name, { name = it }, label = { Text("Name") }, placeholder = { Text("Home Lights") }, singleLine = true,
             isError = name.isNotEmpty() && nameProblem != null, modifier = wide,
@@ -55,7 +68,7 @@ fun HookEditor(hook: Hook, others: List<Hook>, onSave: (Hook) -> Unit, onCancel:
             supportingText = nameProblem?.takeIf { name.isNotEmpty() }?.let { { Text(it) } },
         )
         OutlinedTextField(
-            url, { url = it }, label = { Text("URL") }, placeholder = { Text("https://example.com/voice") }, singleLine = true,
+            url, { url = it }, label = { Text("URL") }, placeholder = { Text("https://example.com/hook") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), modifier = wide,
         )
         if (url.trim().startsWith("http://")) Text(
@@ -89,7 +102,7 @@ fun HookEditor(hook: Hook, others: List<Hook>, onSave: (Hook) -> Unit, onCancel:
                     token.isNotBlank() -> token.trim()
                     else -> hook.token
                 }
-                onSave(hook.copy(name = name.trim(), url = url.trim(), token = secret))
+                onSave(hook.copy(name = name.trim(), url = url.trim(), token = secret, kind = kind))
             },
             onCancel = { focus.clearFocus(); onCancel() },
             onDelete = onDelete?.let { { confirmDelete = true } },
@@ -98,7 +111,7 @@ fun HookEditor(hook: Hook, others: List<Hook>, onSave: (Hook) -> Unit, onCancel:
     if (confirmDelete && onDelete != null) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete ${hook.label}?") },
-        text = { Text("Its URL and secret are removed from this phone. Keyword routes that use it stop until you pick another webhook.") },
+        text = { Text("Its URL and secret are removed from this phone. Buttons and routes that use it stop until you pick another server.") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )

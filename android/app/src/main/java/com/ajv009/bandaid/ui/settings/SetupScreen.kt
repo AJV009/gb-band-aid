@@ -22,8 +22,11 @@ import com.ajv009.bandaid.ui.Hint
 import com.ajv009.bandaid.ui.Page
 import com.ajv009.bandaid.ui.Section
 import com.ajv009.bandaid.ui.SwitchRow
+import com.ajv009.bandaid.ui.setup.ImportExport
+import com.ajv009.bandaid.ui.setup.LinkCard
+import com.ajv009.bandaid.ui.webhook.ServersSection
 
-/** Connecting Gadgetbridge, the apps allowed to send audio, log options and licences. */
+/** The band link, saved servers, allowed apps, backup, log options and licences. */
 @Composable
 fun SetupScreen() {
     val context = LocalContext.current
@@ -36,17 +39,11 @@ fun SetupScreen() {
     }
 
     Page {
-        Section("Connect Gadgetbridge") {
-            Hint(
-                "In Gadgetbridge, open your watch's settings → Developer settings → Voice Assistant, and fill in " +
-                    "these two values. Then use the assistant on the watch once and allow Gadgetbridge in the Log tab.",
-            )
-            CopyRow("Voice service package", context.packageName, copy)
-            CopyRow("Voice service class", VoiceService::class.java.name, copy)
-        }
+        LinkCard()
+        ServersSection()
 
-        Section("Apps allowed to send audio") {
-            if (allowed.isEmpty()) Hint("None yet. Apps that try appear in the Log tab for you to allow.")
+        Section("Allowed apps") {
+            if (allowed.isEmpty()) Hint("None yet. Apps that try appear here or in the Log tab for you to allow.")
             allowed.forEach { caller ->
                 ListItem(
                     headlineContent = { Text(caller.label) },
@@ -55,6 +52,17 @@ fun SetupScreen() {
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }
+        }
+
+        ImportExport()
+
+        Section("Voice assistant link") {
+            Hint(
+                "For voice: in Gadgetbridge, open your watch's settings → Developer settings → Voice Assistant, " +
+                    "and fill in these two values.",
+            )
+            CopyRow("Voice service package", context.packageName, copy)
+            CopyRow("Voice service class", VoiceService::class.java.name, copy)
         }
 
         Section("Log") {

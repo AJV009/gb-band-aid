@@ -46,13 +46,14 @@ fun HookSummary(hook: Hook, check: Check?, onEdit: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(hook.label, style = MaterialTheme.typography.titleMedium)
+                Text(if (hook.kind == Hook.Kind.TRIGGER) "Trigger server" else "Webhook", style = MaterialTheme.typography.labelSmall, color = muted)
                 CheckLine(check)
             }
             IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Edit") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(hook.url, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.weight(1f))
-            IconButton(onClick = { copy(context, "Webhook URL", hook.url, secret = false) }) { Icon(Icons.Filled.ContentCopy, "Copy URL") }
+            IconButton(onClick = { copy(context, "Server URL", hook.url, secret = false) }) { Icon(Icons.Filled.ContentCopy, "Copy URL") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -68,7 +69,7 @@ fun HookSummary(hook: Hook, check: Check?, onEdit: () -> Unit) {
                 IconButton(onClick = { showSecret = !showSecret }) {
                     Icon(if (showSecret) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (showSecret) "Hide secret" else "Show secret")
                 }
-                IconButton(onClick = { copy(context, "Webhook secret", hook.token, secret = true) }) {
+                IconButton(onClick = { copy(context, "Server secret", hook.token, secret = true) }) {
                     Icon(Icons.Filled.ContentCopy, "Copy secret")
                 }
             }

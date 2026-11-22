@@ -57,6 +57,13 @@ class CallerGuard(private val context: Context) {
         save(PENDING, pendingFlow.value.filterNot { it.matches(caller) })
     }
 
+    /** Makes [list] the allowed callers (a backup import); pending ones that are now allowed are cleared. */
+    @Synchronized
+    fun replaceAllowed(list: List<Caller>) {
+        save(ALLOWED, list)
+        save(PENDING, pendingFlow.value.filterNot { p -> list.any { it.matches(p) } })
+    }
+
     @Synchronized
     fun dismiss(caller: Caller) = save(PENDING, pendingFlow.value.filterNot { it.matches(caller) })
 

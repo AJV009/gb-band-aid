@@ -65,14 +65,14 @@ fun LogScreen(onOpenSpeech: () -> Unit, onOpenSetup: () -> Unit) {
         }
         if (entries.isEmpty()) item {
             Text(
-                "No dictations yet. Talk to the watch's assistant, or test the engine with the phone mic in the Speech tab.",
+                "Nothing yet. Button presses and dictations from the band show up here.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(8.dp),
             )
         } else item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (entries.size == 1) "1 dictation" else "${entries.size} dictations", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(if (entries.size == 1) "1 entry" else "${entries.size} entries", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 TextButton(onClick = { confirmClear = true }) { Text("Clear all") }
             }
         }
@@ -82,7 +82,7 @@ fun LogScreen(onOpenSpeech: () -> Unit, onOpenSetup: () -> Unit) {
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Clear the log?") },
-        text = { Text("Deletes every dictation and its audio from this phone. Copies already sent to your webhook stay there.") },
+        text = { Text("Deletes every entry and its audio from this phone. Copies already sent to your webhook stay there.") },
         confirmButton = { TextButton(onClick = { app.history.clear(); confirmClear = false }) { Text("Clear") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
     )

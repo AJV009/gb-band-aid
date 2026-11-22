@@ -3,6 +3,7 @@ package com.ajv009.bandaid.ui.webhook
 import com.ajv009.bandaid.data.Entry
 import com.ajv009.bandaid.data.Source
 import com.ajv009.bandaid.routing.Hook
+import com.ajv009.bandaid.trigger.TriggerClient
 import com.ajv009.bandaid.webhook.Webhook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -36,7 +37,15 @@ object HookChecks {
         flow.update { it + (hook.id to result) }
     }
 
-    private fun probe(hook: Hook): Check = try {
+    private fun probe(hook: Hook): Check {
+        if (hook.kind == Hook.Kind.TRIGGER) return TriggerClient().list(hook).fold(
+            { Check(CheckState.OK, if (it.size == 1) "Connected · 1 action" else "Connected · ${it.size} actions") },
+            { Check(CheckState.FAILED, "Not connected: ${it.message}") },
+        )
+        return probeWebhook(hook)
+    }
+
+    private fun probeWebhook(hook: Hook): Check = try {
         val test = sampleEntry().copy(id = UUID.randomUUID().toString(), at = System.currentTimeMillis(),
             source = Source.PHONE_MIC, transcript = "Test from GB Band-Aid")
         val body = JSONObject(Webhook.payload(test, null)).put("test", true).toString()

@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,11 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ajv009.bandaid.ui.log.LogScreen
 import com.ajv009.bandaid.ui.settings.SetupScreen
-import com.ajv009.bandaid.ui.speech.SpeechScreen
-import com.ajv009.bandaid.ui.webhook.HooksPage
-import com.ajv009.bandaid.ui.webhook.RoutesPage
+import com.ajv009.bandaid.ui.buttons.ButtonsScreen
+import com.ajv009.bandaid.ui.speech.VoicePart
+import com.ajv009.bandaid.ui.speech.VoiceTab
 import com.ajv009.bandaid.ui.webhook.WebhookPage
-import com.ajv009.bandaid.ui.webhook.WebhookScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,18 +46,19 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val label: String, val title: String, val icon: ImageVector) {
-    LOG("Log", "Dictation log", Icons.Filled.History),
-    SPEECH("Speech", "Speech engine", Icons.Filled.GraphicEq),
-    WEBHOOK("Webhook", "Webhook", Icons.Filled.CloudUpload),
+    BUTTONS("Buttons", "Band buttons", Icons.Filled.TouchApp),
+    VOICE("Voice", "Voice", Icons.Filled.GraphicEq),
+    LOG("Log", "Log", Icons.Filled.History),
     SETUP("Setup", "Setup", Icons.Filled.Settings),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Home() {
-    var tab by rememberSaveable { mutableStateOf(Tab.LOG) }
+    var tab by rememberSaveable { mutableStateOf(Tab.BUTTONS) }
+    var voicePart by rememberSaveable { mutableStateOf(VoicePart.SPEECH) }
     var webhookPage by rememberSaveable { mutableStateOf(WebhookPage.MAIN) }
-    val inSubPage = tab == Tab.WEBHOOK && webhookPage != WebhookPage.MAIN
+    val inSubPage = tab == Tab.VOICE && webhookPage != WebhookPage.MAIN
     BackHandler(enabled = inSubPage) { webhookPage = WebhookPage.MAIN }
     Scaffold(
         topBar = {
@@ -71,7 +71,7 @@ private fun Home() {
                 Column {
                     Text("GB Band-Aid", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (tab == Tab.WEBHOOK) webhookPage.title else tab.title)
+                    Text(if (inSubPage) webhookPage.title else tab.title)
                 }
             })
         },
@@ -90,13 +90,10 @@ private fun Home() {
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
-                Tab.LOG -> LogScreen(onOpenSpeech = { tab = Tab.SPEECH }, onOpenSetup = { tab = Tab.SETUP })
-                Tab.SPEECH -> SpeechScreen()
-                Tab.WEBHOOK -> when (webhookPage) {
-                    WebhookPage.MAIN -> WebhookScreen(open = { webhookPage = it })
-                    WebhookPage.HOOKS -> HooksPage()
-                    WebhookPage.ROUTES -> RoutesPage(onOpenHooks = { webhookPage = WebhookPage.HOOKS })
-                }
+                Tab.BUTTONS -> ButtonsScreen()
+                Tab.VOICE -> VoiceTab(voicePart, { voicePart = it }, webhookPage, { webhookPage = it },
+                    openServers = { webhookPage = WebhookPage.MAIN; tab = Tab.SETUP })
+                Tab.LOG -> LogScreen(onOpenSpeech = { voicePart = VoicePart.SPEECH; tab = Tab.VOICE }, onOpenSetup = { tab = Tab.SETUP })
                 Tab.SETUP -> SetupScreen()
             }
         }

@@ -57,10 +57,10 @@ fun RoutesPage(onOpenHooks: () -> Unit) {
                     "The word itself must match: add other spellings as extra keywords, for example \"lights, light\".",
             )
         }
-        Text("Webhooks show up here once you add them under Saved webhooks.",
+        Text("Webhook servers show up here once you add them under Setup.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp))
-        if (s.hooks.isEmpty()) TextButton(onClick = onOpenHooks) { Text("Open Saved webhooks") }
+        if (s.hooks.isEmpty()) TextButton(onClick = onOpenHooks) { Text("Open Setup") }
         s.routes.forEach { route ->
             EditableCard(editingId == route.id, onOpen = { editingId = route.id }, editor = {
                 RouteEditor(route, s.hooks, onSave = { save(it); editingId = null }, onCancel = { editingId = null },

@@ -58,7 +58,7 @@ fun RouteEditor(route: Route, hooks: List<Hook>, onSave: (Route) -> Unit, onCanc
             keywords, { keywords = it }, label = { Text("Keywords, comma-separated") }, placeholder = { Text("lights, light") },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
-        HookPicker("Send to", hooks, hookId, Modifier.fillMaxWidth()) { hookId = it }
+        HookPicker("Send to", hooks.filter { it.kind == com.ajv009.bandaid.routing.Hook.Kind.WEBHOOK }, hookId, Modifier.fillMaxWidth()) { hookId = it }
         EditorActions(
             saveEnabled = keywords.isNotBlank(),
             onSave = { focus.clearFocus(); onSave(route.copy(keywords = keywords.trim(), hookId = hookId)) },

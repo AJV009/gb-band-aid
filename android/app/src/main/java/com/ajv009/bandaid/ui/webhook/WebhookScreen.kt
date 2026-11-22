@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ajv009.bandaid.App
+import com.ajv009.bandaid.routing.Hook
 import com.ajv009.bandaid.routing.Router
 import com.ajv009.bandaid.ui.Hint
 import com.ajv009.bandaid.ui.Page
@@ -28,18 +29,18 @@ import com.ajv009.bandaid.webhook.Webhook
 import org.json.JSONObject
 
 /** The Webhook tab's own pages: the overview, the saved webhooks list, and the keyword routes. */
-enum class WebhookPage(val title: String) { MAIN("Webhook"), HOOKS("Saved webhooks"), ROUTES("Keyword routes") }
+enum class WebhookPage(val title: String) { MAIN("Webhook"), ROUTES("Keyword routes") }
 
 /** Overview: links to the two sub-pages, the default webhook, what to send, and the request format. */
 @Composable
-fun WebhookScreen(open: (WebhookPage) -> Unit) {
+fun WebhookScreen(open: (WebhookPage) -> Unit, openServers: () -> Unit) {
     val app = App.get(LocalContext.current)
     val s by app.settings.state.collectAsStateWithLifecycle()
     val routeCount = Router.usable(s.routes, s.hooks).size
 
     Page {
         Section("Webhooks") {
-            NavRow("Saved webhooks", "${s.hooks.size} saved · names, URLs and secrets; checks connections") { open(WebhookPage.HOOKS) }
+            NavRow("Servers", "${s.hooks.size} saved · edit them under Setup", onClick = openServers)
             NavRow(
                 "Keyword routes",
                 if (s.routesEnabled) "On · $routeCount active ${if (routeCount == 1) "route" else "routes"}" else "Off",
@@ -48,10 +49,10 @@ fun WebhookScreen(open: (WebhookPage) -> Unit) {
 
         Section("Default webhook") {
             Hint("Gets every dictation that no keyword route takes. With \"Nothing\", the watch just shows the text.")
-            HookPicker("Default webhook", s.hooks, s.defaultHookId, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { id ->
+            HookPicker("Default webhook", s.hooks.filter { it.kind == Hook.Kind.WEBHOOK }, s.defaultHookId, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { id ->
                 app.settings.update { it.copy(defaultHookId = id) }
             }
-            Hint("Webhooks show up here once you add them under Saved webhooks.")
+            Hint("Webhook servers show up here once you add them under Setup.")
         }
 
         Section("What to send") {

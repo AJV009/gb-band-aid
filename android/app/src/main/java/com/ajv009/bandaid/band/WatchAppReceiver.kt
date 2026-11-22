@@ -37,6 +37,7 @@ class WatchAppReceiver : BroadcastReceiver() {
         }
         if (intent.getStringExtra("appId") != BAND_APP_ID.toString()) return
         val msg = runCatching { BandMessage.parse(PayloadCodec.decode(intent.getStringExtra("payload").orEmpty())) }.getOrNull() ?: return
+        app.bandActivity.touch()
         val device = intent.getStringExtra("device")
         app.gb.learnAddress(device)
         val pending = goAsync()

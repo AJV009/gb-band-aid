@@ -39,7 +39,7 @@ fun HookPicker(label: String, hooks: List<Hook>, selectedId: String?, modifier: 
             hooks.forEach { hook ->
                 DropdownMenuItem(text = { Text(hook.label) }, onClick = { onSelect(hook.id); open = false })
             }
-            if (hooks.isEmpty()) DropdownMenuItem(text = { Text("Add webhooks under Saved webhooks") }, onClick = {}, enabled = false)
+            if (hooks.isEmpty()) DropdownMenuItem(text = { Text("Add a webhook server under Setup") }, onClick = {}, enabled = false)
         }
     }
 }

@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import com.ajv009.bandaid.band.AndroidGb
+import com.ajv009.bandaid.band.BandActivity
 import com.ajv009.bandaid.band.BandSession
 import com.ajv009.bandaid.band.GbLink
 import com.ajv009.bandaid.band.ReRegisterWorker
@@ -13,6 +14,7 @@ import com.ajv009.bandaid.data.HistoryStore
 import com.ajv009.bandaid.data.Settings
 import com.ajv009.bandaid.pipeline.Pipeline
 import com.ajv009.bandaid.tree.TreeStore
+import com.ajv009.bandaid.trigger.PressLog
 import com.ajv009.bandaid.trigger.PressRunner
 
 /** Holds the app-wide singletons; the voice service and the UI run in this one process. */
@@ -31,6 +33,8 @@ class App : Application() {
         private set
     lateinit var session: BandSession
         private set
+    lateinit var bandActivity: BandActivity
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -41,8 +45,13 @@ class App : Application() {
         trees = TreeStore(this)
         gb = AndroidGb.link(this, callers)
         val runner = PressRunner({ trees.current }, { settings.current.hooks })
+        bandActivity = BandActivity(this)
+        val pressLog = PressLog({ trees.current }, history::add)
         val keyPrefs = getSharedPreferences("band", Context.MODE_PRIVATE)
-        session = BandSession({ trees.current }, runner::press,
+        session = BandSession({ trees.current }, { id, v, via, seq ->
+            val started = System.currentTimeMillis()
+            runner.press(id, v, via, seq).also { pressLog.record(id, it, System.currentTimeMillis() - started) }
+        },
             loadKey = { keyPrefs.getString("pressKey", null) }, saveKey = { keyPrefs.edit().putString("pressKey", it).apply() })
         Thread { gb.register() }.start()
         ReRegisterWorker.schedule(this)

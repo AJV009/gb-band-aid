@@ -24,6 +24,14 @@ class HistoryStore(private val dir: File) {
         save(kept)
     }
 
+    /** Makes [list] the whole log (a backup import); audio of entries no longer listed is deleted. */
+    @Synchronized
+    fun replaceAll(list: List<Entry>) {
+        val keep = list.take(LIMIT).map { it.copy(hasAudio = it.hasAudio && audioFile(it.id).exists()) }
+        flow.value.filter { old -> keep.none { it.id == old.id } }.forEach { audioFile(it.id).delete() }
+        save(keep)
+    }
+
     /** Applies [change] to the entry with [id], if it still exists. */
     @Synchronized
     fun update(id: String, change: (Entry) -> Entry) {
