@@ -6,6 +6,7 @@
     <!-- Phone-mic test only; the watch audio arrives from Gadgetbridge -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
@@ -35,6 +36,25 @@
                 <action android:name="nodomain.freeyourgadget.gadgetbridge.VOICE_COMMAND" />
             </intent-filter>
         </service>
+
+        <!-- Band messages forwarded by Gadgetbridge; the sender is checked in code -->
+        <receiver
+            android:name=".band.WatchAppReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="nodomain.freeyourgadget.gadgetbridge.action.WATCH_APP_MESSAGE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Re-register with Gadgetbridge after a reboot or an app update -->
+        <receiver
+            android:name=".band.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Model downloads run as a WorkManager foreground job -->
         <service

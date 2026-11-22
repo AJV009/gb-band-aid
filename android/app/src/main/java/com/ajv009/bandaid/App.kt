@@ -4,10 +4,15 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import com.ajv009.bandaid.band.BandSession
+import com.ajv009.bandaid.band.GbLink
+import com.ajv009.bandaid.band.ReRegisterWorker
 import com.ajv009.bandaid.bridge.CallerGuard
 import com.ajv009.bandaid.data.HistoryStore
 import com.ajv009.bandaid.data.Settings
 import com.ajv009.bandaid.pipeline.Pipeline
+import com.ajv009.bandaid.tree.TreeStore
+import com.ajv009.bandaid.trigger.PressRunner
 
 /** Holds the app-wide singletons; the voice service and the UI run in this one process. */
 class App : Application() {
@@ -19,6 +24,12 @@ class App : Application() {
         private set
     lateinit var pipeline: Pipeline
         private set
+    lateinit var trees: TreeStore
+        private set
+    lateinit var gb: GbLink
+        private set
+    lateinit var session: BandSession
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -26,6 +37,12 @@ class App : Application() {
         history = HistoryStore(filesDir.resolve("history"))
         callers = CallerGuard(this)
         pipeline = Pipeline(this, settings, history)
+        trees = TreeStore(this)
+        gb = GbLink(this, callers)
+        val runner = PressRunner({ trees.current }, { settings.current.hooks })
+        session = BandSession({ trees.current }, runner::press)
+        gb.register()
+        ReRegisterWorker.schedule(this)
         getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
             NotificationChannel(CHANNEL_DOWNLOADS, "Model downloads", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(CHANNEL_ALERTS, "Setup alerts", NotificationManager.IMPORTANCE_DEFAULT),
