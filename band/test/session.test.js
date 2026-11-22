@@ -116,3 +116,14 @@ test('stale-menu result followed by a fresh tree redraws', () => {
   assert.equal(r.sent.at(-1).k, 'K2')
   assert.equal(r.sent.at(-1).v, 4)
 })
+
+test('no-phone state retries the open every 10 s until connected', () => {
+  const r = rig(); let retries = 0
+  r.s.d.retry = () => { retries++ }
+  r.s.start(); r.fire(3000)
+  assert.equal(r.s.status(), 'none')
+  r.fire(10000); assert.equal(retries, 1)
+  r.fire(10000); assert.equal(retries, 2)
+  r.s.receive({ t: 'ok', k: 'K' })
+  r.fire(10000); assert.equal(retries, 2)
+})

@@ -1,6 +1,6 @@
 // Widget helpers for the pages (hmUI). Layout numbers come from layout.js.
 
-import { COLORS, rowRect, tileRect, holdFraction, holdDone, labelColor } from './layout.js'
+import { COLORS, rowRect, tileRect, fillSpec, holdDone, labelColor } from './layout.js'
 import { iconSrc } from './icons.js'
 
 /** Black full-screen background, so list pages never show a stale frame. */
@@ -36,48 +36,59 @@ export { toast }
 
 /**
  * Draws [item] (folder or action) as a row or tile number [i].
- * ctx: {mode: 'rows'|'tiles', phoneOk, onTap(item), onHold(item), timers}. Returns {label} for busy marking.
+ * ctx: {mode: 'rows'|'tiles', phoneOk, onTap(item), onHold(item)}. Every widget of the item takes the touch events. Returns {label} for busy marking.
  */
+const FILL_COLOR = 0x5a1a22
+
 export function drawItem(item, i, ctx) {
   const tile = ctx.mode === 'tiles'
   const r = tile ? tileRect(i) : rowRect(i)
   const risky = item.safety === 'hold' || item.safety === 'confirm'
   const bg = hmUI.createWidget(hmUI.widget.FILL_RECT, { x: r.x, y: r.y, w: r.w, h: r.h, radius: 16, color: COLORS.row })
+  const hit = [bg]
+  const more = item.kind === 'more'
   const fill = item.safety === 'hold'
-    ? hmUI.createWidget(hmUI.widget.FILL_RECT, { x: r.x, y: r.y, w: 1, h: r.h, radius: 16, color: 0x5a1a22 })
+    ? hmUI.createWidget(hmUI.widget.FILL_RECT, { x: r.x, y: r.y, w: 1, h: r.h, radius: 0, color: FILL_COLOR })
     : null
+  if (fill) hit.push(fill)
   if (risky) {
-    hmUI.createWidget(hmUI.widget.STROKE_RECT, { x: r.x, y: r.y, w: r.w, h: r.h, radius: 16, line_width: 2, color: COLORS.red })
+    hit.push(hmUI.createWidget(hmUI.widget.STROKE_RECT, { x: r.x, y: r.y, w: r.w, h: r.h, radius: 16, line_width: 2, color: COLORS.red }))
   }
-  const icon = iconSrc(item.icon || (item.kind === 'folder' ? 'folder' : tile ? 'star' : ''), tile ? 48 : 24)
-  const color = labelColor(item, ctx.phoneOk)
+  const icon = more ? null : iconSrc(item.icon || (item.kind === 'folder' ? 'folder' : tile ? 'star' : ''), tile ? 48 : 24)
+  const color = more ? COLORS.dim : labelColor(item, ctx.phoneOk)
   let label
   if (tile) {
-    if (icon) hmUI.createWidget(hmUI.widget.IMG, { x: r.x + 22, y: r.y + 6, src: icon })
+    if (icon) hit.push(hmUI.createWidget(hmUI.widget.IMG, { x: r.x + 22, y: r.y + 6, src: icon }))
     label = text({ x: r.x + 2, y: r.y + 56, w: r.w - 4, h: 34, text: item.label, text_size: 18, color: color, text_style: hmUI.text_style.ELLIPSIS })
   } else {
-    if (icon) hmUI.createWidget(hmUI.widget.IMG, { x: r.x + 12, y: r.y + 20, src: icon })
+    if (icon) hit.push(hmUI.createWidget(hmUI.widget.IMG, { x: r.x + 12, y: r.y + 20, src: icon }))
     label = text({ x: r.x + (icon ? 46 : 14), y: r.y + 4, w: r.w - (icon ? 46 : 14) - 28, h: 56, text: item.label,
       color: color, align_h: hmUI.align.LEFT, text_style: hmUI.text_style.ELLIPSIS })
   }
   if (item.kind === 'folder') {
     const ch = iconSrc('chevron', 24)
-    if (ch) hmUI.createWidget(hmUI.widget.IMG, { x: r.x + r.w - 28, y: r.y + (tile ? 4 : 20), src: ch })
+    if (ch) hit.push(hmUI.createWidget(hmUI.widget.IMG, { x: r.x + r.w - 28, y: r.y + (tile ? 4 : 20), src: ch }))
   }
-  attach([bg, fill].filter(Boolean), item, r, fill, ctx)
+  hit.push(label)
+  if (!more) attach(hit, item, r, fill, ctx)
   return { label: label }
 }
 
 function attach(targets, item, r, fill, ctx) {
   let down = null
   let tick = 0
-  const stop = () => { if (tick) { timer.stopTimer(tick); tick = 0 } if (fill) fill.setProperty(hmUI.prop.W, 1) }
+  const paint = (el) => {
+    const f = fillSpec(el, r.w)
+    fill.setProperty(hmUI.prop.MORE, { x: r.x, y: r.y, w: f.w, h: r.h, radius: f.radius, color: FILL_COLOR })
+  }
+  const stop = () => { if (tick) { timer.stopTimer(tick); tick = 0 } if (fill) paint(0) }
   const start = () => {
+    if (tick) return
     const t0 = Date.now()
     tick = timer.createTimer(0, 100, () => {
       const el = Date.now() - t0
       if (holdDone(el)) { stop(); down = null; ctx.onHold(item) }
-      else fill.setProperty(hmUI.prop.W, Math.max(1, Math.round(r.w * holdFraction(el))))
+      else paint(el)
     }, {})
   }
   targets.forEach((w) => {

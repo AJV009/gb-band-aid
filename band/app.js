@@ -1,7 +1,9 @@
-import { close } from './lib/link.js'
+import { init, close } from './lib/link.js'
+
+const data = {}
 
 App({
-  globalData: {},
-  onCreate() {},
+  globalData: data,
+  onCreate() { init(data) },
   onDestroy() { close() },
 })

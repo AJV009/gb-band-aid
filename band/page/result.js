@@ -6,12 +6,13 @@ import { blackBg, text, bottomButton } from '../lib/ui.js'
 
 const AUTO_BACK_MS = 4000
 
-function buzz(ok) {
+/** Short pulses only (scenes 24 / 28); long patterns such as scene 1 repeat until stopped. */
+function buzz(page, ok) {
   try {
-    const v = hmSensor.createSensor(hmSensor.id.VIBRATE)
-    v.stop()
-    v.scene = ok ? 1 : 9
-    v.start()
+    page.vib = hmSensor.createSensor(hmSensor.id.VIBRATE)
+    page.vib.stop()
+    page.vib.scene = ok ? 24 : 28
+    page.vib.start()
   } catch (e) { /* no vibration motor access */ }
 }
 
@@ -28,13 +29,16 @@ Page({
     text({ x: 4, y: 152, w: 186, h: 140, text: body, text_size: body.length > 40 ? 22 : 28, align_v: hmUI.align.TOP,
       color: p.ok ? COLORS.white : COLORS.red })
     bottomButton(306, 'Back', COLORS.blue, 0x0986d4, () => this.back())
-    buzz(p.ok)
-    this.t = timer.createTimer(AUTO_BACK_MS, 0, () => this.back(), {})
+    buzz(this, p.ok)
+    this.t = timer.createTimer(AUTO_BACK_MS, 0, () => { timer.stopTimer(this.t); this.t = 0; this.back() }, {})
   },
   back() {
     if (this.done) return
     this.done = true
     hmApp.goBack()
   },
-  onDestroy() { if (this.t) timer.stopTimer(this.t) },
+  onDestroy() {
+    if (this.t) timer.stopTimer(this.t)
+    try { if (this.vib) this.vib.stop() } catch (e) { /* ignore */ }
+  },
 })

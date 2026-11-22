@@ -40,3 +40,25 @@ export function labelColor(item, phoneOk) {
   if (item.safety === 'hold' || item.safety === 'confirm') return COLORS.red
   return parseColor(item.color, COLORS.white)
 }
+
+/** Most items drawn per folder (widget-memory limit on the band); the phone preview should mirror it. */
+export const MAX_ITEMS = 30
+
+/** [kids] capped at MAX_ITEMS plus a trailing non-interactive "+N more" row when cut. */
+export function capItems(kids) {
+  if (kids.length <= MAX_ITEMS) return kids
+  const n = kids.length - MAX_ITEMS
+  return kids.slice(0, MAX_ITEMS).concat([{ id: '_more', kind: 'more', label: '+' + n + ' more - reorganise on phone' }])
+}
+
+/** Hold-fill width and corner radius after [elapsed] ms on a [rowW] wide item; square until 2 x 16 px wide. */
+export function fillSpec(elapsed, rowW) {
+  const w = Math.max(1, Math.round(rowW * holdFraction(elapsed)))
+  return w >= 32 ? { w: w, radius: 16 } : { w: 1, radius: 0 }
+}
+
+/** What the side button does: 'root' from a folder on click/release, 'default' (exit) at root, else 'ignore'. */
+export function sideAction(folderId, action) {
+  if (!folderId) return 'default'
+  return action === 'CLICK' || action === 'RELEASE' ? 'root' : 'ignore'
+}

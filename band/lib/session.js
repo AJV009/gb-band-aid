@@ -4,9 +4,10 @@ import { helloText, pressText } from './proto.js'
 
 export const HELLO_TIMEOUT_MS = 3000
 export const PRESS_TIMEOUT_MS = 15000
+export const RETRY_MS = 10000
 
 /**
- * deps: send(text), emit(event), save(tree, seq), setTimer(fn, ms) -> id, clearTimer(id).
+ * deps: send(text), retry() (optional), emit(event), save(tree, seq), setTimer(fn, ms) -> id, clearTimer(id).
  * cached: {tree, seq} from the last run. Events: {e:'phone', status}, {e:'tree'}, {e:'busy', n}, {e:'result', ok, title, text}.
  * status(): 'wait' (hello sent) | 'none' (no answer) | 'nokey' (phone gave no press key) | 'ok'.
  */
@@ -19,6 +20,7 @@ export class Session {
     this.state = 'wait'
     this.pending = null
     this.helloTimer = 0
+    this.retryTimer = 0
   }
 
   /** Starts the hello timeout; call when the channel open is sent. */
@@ -27,8 +29,19 @@ export class Session {
     this.d.clearTimer(this.helloTimer)
     this.helloTimer = this.d.setTimer(() => {
       this.helloTimer = 0
-      if (this.state === 'wait') this.setState('none')
+      if (this.state === 'wait') { this.setState('none'); this.armRetry() }
     }, HELLO_TIMEOUT_MS)
+  }
+
+  /** While no phone answers, ask again every RETRY_MS (deps.retry re-sends the channel open). */
+  armRetry() {
+    this.d.clearTimer(this.retryTimer)
+    this.retryTimer = this.d.setTimer(() => {
+      this.retryTimer = 0
+      if (this.state !== 'none') return
+      if (this.d.retry) this.d.retry()
+      this.armRetry()
+    }, RETRY_MS)
   }
 
   /** The phone acknowledged the open: say hello with the cached tree version. */
@@ -55,6 +68,8 @@ export class Session {
   onSync(m) {
     this.d.clearTimer(this.helloTimer)
     this.helloTimer = 0
+    this.d.clearTimer(this.retryTimer)
+    this.retryTimer = 0
     this.key = m.k || ''
     if (m.t === 'tree') {
       this.tree = m.tree

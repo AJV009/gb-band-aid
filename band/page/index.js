@@ -1,8 +1,8 @@
 // Folder page: the folder's rows or tiles, from the cached tree at once, then live state from the phone.
 
-import { open, globals } from '../lib/link.js'
+import { open, release, globals } from '../lib/link.js'
 import { findFolder, folderSig, folderTitle } from '../lib/tree.js'
-import { contentHeight, cooling, COOLDOWN_MS, COLORS } from '../lib/layout.js'
+import { contentHeight, cooling, capItems, sideAction, COOLDOWN_MS, COLORS } from '../lib/layout.js'
 import { blackBg, text, notice, toast, drawItem } from '../lib/ui.js'
 
 const NOTICE_NOKEY = 'Allow Gadgetbridge in the Band-Aid phone app'
@@ -20,7 +20,9 @@ Page({
   build() {
     const g = globals()
     try { hmUI.setStatusBarVisible(false) } catch (e) { /* older firmware */ }
-    this.session = open((ev) => this.onEvent(ev))
+    this.handler = (ev) => this.onEvent(ev)
+    this.session = open(this.handler)
+    this.watchSideButton()
     g.cool = Math.max(g.cool || 0, Date.now() + COOLDOWN_MS)
     blackBg(368)
     const tree = this.session.tree
@@ -29,7 +31,7 @@ Page({
     if (status === 'nokey') return notice(NOTICE_NOKEY)
     if (!tree) return notice(status === 'none' ? 'Phone app not reachable' : 'Connecting...')
     const folder = findFolder(tree.root, this.folderId)
-    if (!folder) return this.reload({})
+    if (!folder) return this.reload({ folder: null })
     this.sig = folderSig(folder)
     this.draw(folder, status === 'ok' || status === 'wait')
     const go = g.confirmed
@@ -38,12 +40,12 @@ Page({
   },
 
   draw(folder, phoneOk) {
-    const kids = folder.children || []
+    const kids = capItems(folder.children || [])
     text({ x: 24, y: 14, w: 146, h: 28, text: folderTitle(this.session.tree.root, this.folderId), text_size: 18, color: COLORS.grey, text_style: hmUI.text_style.ELLIPSIS })
     const mode = folder.layout === 'tiles' ? 'tiles' : 'rows'
     const ctx = {
       mode: mode, phoneOk: phoneOk,
-      onTap: (it) => this.onTap(it), onHold: (it) => this.run(it.id, 'hold'),
+      onTap: (it) => this.onTap(it), onHold: (it) => this.onHold(it),
     }
     kids.forEach((it, i) => { this.labels[it.id] = drawItem(it, i, ctx).label })
     hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: contentHeight(mode, kids.length) - 1, w: 194, h: 1, color: 0x000000 })
@@ -51,6 +53,7 @@ Page({
 
   onTap(item) {
     const g = globals()
+    if (item.kind === 'more') return
     if (item.kind === 'folder') return this.open(item.id)
     if (cooling(Date.now(), g.cool || 0) || this.session.pending) return
     const st = this.session.status()
@@ -61,6 +64,26 @@ Page({
     }
     if (item.safety === 'hold') return
     this.run(item.id, 'tap')
+  },
+
+  onHold(item) {
+    if (this.session.status() === 'wait') return toast('Still connecting...')
+    this.run(item.id, 'hold')
+  },
+
+  /** Side button: root from a subfolder, system default (exit) at root. The key value is logged to confirm on device. */
+  watchSideButton() {
+    try {
+      hmApp.registerKeyEvent((key, action) => {
+        console.log('side key', key, action)
+        const a = hmApp.action
+        const name = a && action === a.CLICK ? 'CLICK' : a && action === a.RELEASE ? 'RELEASE' : 'OTHER'
+        if (sideAction(this.folderId, name) !== 'root') return false
+        this.reload({ folder: null })
+        return true
+      })
+      this.keyHooked = true
+    } catch (e) { /* hook unavailable: system default applies */ }
   },
 
   open(id) {
@@ -99,5 +122,9 @@ Page({
     }
   },
 
-  onDestroy() { this.alive = false },
+  onDestroy() {
+    this.alive = false
+    release(this.handler)
+    if (this.keyHooked) { try { hmApp.unregisterKeyEvent() } catch (e) { /* ignore */ } }
+  },
 })

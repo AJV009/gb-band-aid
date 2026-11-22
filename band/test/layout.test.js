@@ -54,3 +54,31 @@ test('iconSrc maps known names to sized files, unknown to null', () => {
   assert.equal(iconSrc('nonsense', 24), null)
   assert.equal(iconSrc(null, 24), null)
 })
+
+import { capItems, MAX_ITEMS, fillSpec, sideAction } from '../lib/layout.js'
+
+test('capItems keeps 30 and adds a +N more row', () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: 'i' + i, label: 'L' + i, kind: 'action' }))
+  assert.equal(MAX_ITEMS, 30)
+  assert.equal(capItems(mk(30)).length, 30)
+  const c = capItems(mk(33))
+  assert.equal(c.length, 31)
+  assert.equal(c[30].kind, 'more')
+  assert.equal(c[30].label, '+3 more - reorganise on phone')
+  assert.equal(c[29].id, 'i29')
+})
+
+test('fillSpec: square-cornered sliver until wide enough for the radius', () => {
+  assert.deepEqual(fillSpec(0, 186), { w: 1, radius: 0 })
+  assert.deepEqual(fillSpec(100, 186), { w: 1, radius: 0 })
+  assert.deepEqual(fillSpec(500, 186), { w: 93, radius: 16 })
+  assert.deepEqual(fillSpec(1000, 186), { w: 186, radius: 16 })
+})
+
+test('sideAction: any key release/click goes to root from a folder, default at root', () => {
+  assert.equal(sideAction('f', 'CLICK'), 'root')
+  assert.equal(sideAction('f', 'RELEASE'), 'root')
+  assert.equal(sideAction('f', 'PRESS'), 'ignore')
+  assert.equal(sideAction(null, 'CLICK'), 'default')
+  assert.equal(sideAction(null, 'PRESS'), 'default')
+})
