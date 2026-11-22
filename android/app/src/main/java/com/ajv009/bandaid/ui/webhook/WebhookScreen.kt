@@ -52,7 +52,7 @@ fun WebhookScreen(open: (WebhookPage) -> Unit, openServers: () -> Unit) {
             HookPicker("Default webhook", s.hooks.filter { it.kind == Hook.Kind.WEBHOOK }, s.defaultHookId, Modifier.fillMaxWidth().padding(horizontal = 16.dp), allHooks = s.hooks) { id ->
                 app.settings.update { it.copy(defaultHookId = id) }
             }
-            Hint("Webhook servers show up here once you add them under Setup.")
+            if (com.ajv009.bandaid.ui.UiRules.showAddWebhookHint(s.hooks)) Hint("Webhook servers show up here once you add them under Setup.")
         }
 
         Section("What to send") {

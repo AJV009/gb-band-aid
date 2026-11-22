@@ -2,7 +2,7 @@ package com.ajv009.bandaid.ui.buttons
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Garage
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
@@ -11,17 +11,21 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Toys
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** The small built-in icon set and button colours. The names are what the tree stores and the band app draws. */
+/**
+ * The small built-in icon set and button colours. The names are what the tree stores and the band app draws:
+ * exactly the band's USER_ICONS (band/lib/icons.js), which ships a 24 and 48 px picture for each (BandIconsTest).
+ */
 object BandIcons {
-    /** Icon name to the picture shown on the phone. */
+    /** Icon name to the picture shown on the phone. Generic shapes only. */
     val all: Map<String, ImageVector> = linkedMapOf(
         "lock" to Icons.Filled.Lock, "unlock" to Icons.Filled.LockOpen, "light" to Icons.Filled.Lightbulb,
         "power" to Icons.Filled.PowerSettingsNew, "bell" to Icons.Filled.Notifications, "home" to Icons.Filled.Home,
-        "car" to Icons.Filled.DirectionsCar, "play" to Icons.Filled.PlayArrow, "star" to Icons.Filled.Star,
-        "bolt" to Icons.Filled.Bolt,
+        "play" to Icons.Filled.PlayArrow, "star" to Icons.Filled.Star, "bolt" to Icons.Filled.Bolt,
+        "fan" to Icons.Filled.Toys, "garage" to Icons.Filled.Garage,
     )
 
     /** Button colours as stored (hex text); null is the band's default tile colour. */

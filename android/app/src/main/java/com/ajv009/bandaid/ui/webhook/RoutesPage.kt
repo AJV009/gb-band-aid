@@ -57,8 +57,8 @@ fun RoutesPage(onOpenHooks: () -> Unit) {
                     "The word itself must match: add other spellings as extra keywords, for example \"lights, light\".",
             )
         }
-        val noWebhooks = s.hooks.none { it.kind == com.ajv009.bandaid.routing.Hook.Kind.WEBHOOK }
-        Text(if (noWebhooks && s.hooks.isNotEmpty()) "Your servers are all trigger servers, which can't take dictations. Add a Webhook server under Setup."
+        val noWebhooks = com.ajv009.bandaid.ui.UiRules.showAddWebhookHint(s.hooks)
+        if (noWebhooks) Text(if (s.hooks.isNotEmpty()) "Your servers are all trigger servers, which can't take dictations. Add a Webhook server under Setup."
             else "Webhook servers show up here once you add them under Setup.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp))

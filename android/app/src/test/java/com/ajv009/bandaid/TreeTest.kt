@@ -119,4 +119,20 @@ class TreeTest {
         val t = base.update(garage.copy(layout = com.ajv009.bandaid.tree.Layout.TILES))
         assertEquals(t, TreeJson.fromJson(JSONObject(TreeJson.toJson(t).toString())))
     }
+
+    @Test fun duplicateIdsReIdOnLoad() {
+        val json = JSONObject("""{"version":2,"root":{"id":"root","kind":"folder","children":[
+            {"id":"a","label":"One","kind":"action","do":{"type":"server","server":"s1","action":"x"}},
+            {"id":"a","label":"Two","kind":"action","do":{"type":"server","server":"s1","action":"y"}},
+            {"id":"f","label":"F","kind":"folder","children":[
+              {"id":"a","label":"Three","kind":"action","do":{"type":"server","server":"s1","action":"z"}},
+              {"id":"root","label":"Four","kind":"action","do":{"type":"server","server":"s1","action":"w"}}]}]}}""")
+        val t = TreeJson.fromJson(json)
+        val ids = mutableListOf<String>()
+        fun walk(n: com.ajv009.bandaid.tree.Node) { ids += n.id; if (n is Folder) n.children.forEach(::walk) }
+        walk(t.root)
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals("One", t.find("a")?.label)
+        assertEquals("root", t.root.id)
+    }
 }

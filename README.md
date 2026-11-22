@@ -44,14 +44,25 @@ Tested on the Amazfit Band 7. It is the successor of
   real-world harm (a garage door, a lock) as confirm or hold.
 - The band sends a press as an item id and a menu version. The phone checks both against its own tree. A stale menu
   is refused ("Menu changed, try again"), and so is a press that skipped the safety level the button needs.
-- Presses are rate limited on the phone ("Slow down"). Resends from a Bluetooth drop reuse the same
-  `Idempotency-Key`, so a server can ignore the repeat.
+- Presses are rate limited on the phone ("Slow down"). A resend after a Bluetooth drop is answered by the phone from
+  its own cache, so the button doesn't run twice. Every press that does run reaches your server with a new
+  `Idempotency-Key`.
 - Secrets are stored encrypted on the phone and are never shown in error messages.
-- What another app on the phone can and cannot do: the voice service only accepts audio from apps you have allowed,
-  matched by package name and signing certificate. Gadgetbridge itself is trusted to pass band messages on, so
-  anything that can already control Gadgetbridge or read the app's data (root, or a malicious app with
-  Gadgetbridge's permissions) can press your buttons. The protection is for ordinary apps, not for a compromised phone.
-  Keep risky actions on confirm or hold, and rate limit them on your server as well.
+- The voice service only accepts audio from apps you have allowed, matched by package name and signing certificate.
+
+### What "Allow watch app messages" opens up
+
+Read this before you put anything risky on a button.
+
+- With **Allow watch app messages** on, any app installed on the phone can register itself in Gadgetbridge as the
+  band app's companion and then receive what the band sends, and send messages to the band.
+- The phone app gives the band a press key and only answers presses that carry it. A new key is made every time the
+  band says hello (each time the band app opens). An app that got hold of the key can use it only until the next
+  hello. A forged hello costs the real band one "Menu changed, try again".
+- The hold and confirm steps happen on the band. An app that talks to Gadgetbridge directly can skip them.
+  They protect against stray touches, not against a hostile app.
+- So keep real checks for risky actions on your server: rate limits, time windows, a second factor, whatever fits.
+  Root, or an app with Gadgetbridge's own permissions, can press any button.
 
 ## Build from source
 

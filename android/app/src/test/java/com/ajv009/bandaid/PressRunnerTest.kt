@@ -31,8 +31,8 @@ class PressRunnerTest {
     private val plain = Action("a_plain", "Plain", does = Does.ServerAction("s1", "act2"))
     private val tree = Tree(3, Folder("root", "R", children = listOf(ping, hook, plain, Folder("f", "F"))))
 
-    private fun press(f: Fake, id: String, version: Int = 3, via: Safety = Safety.NONE, seq: Int = 1) =
-        runBlocking { PressRunner({ tree }, { listOf(server) }, f).press(id, version, via, seq) }
+    private fun press(f: Fake, id: String, version: Int = 3, via: Safety = Safety.NONE) =
+        runBlocking { PressRunner({ tree }, { listOf(server) }, f).press(id, version, via) }
 
     @Test fun staleVersionRefused() {
         val f = Fake { HttpReply(200, "{}") }
@@ -70,11 +70,19 @@ class PressRunnerTest {
         assertEquals("http://h:1/trigger", f.calls[0][1]); assertEquals("{\"id\":\"act1\"}", f.calls[0][4])
     }
 
-    @Test fun sameBandPressReusesKey() {
+    @Test fun everyRunGetsItsOwnKey() {
+        // A reinstalled band app can reuse item/version/seq; the phone dedups resends itself (BandSession), so each
+        // real run must reach the server as a new request.
         val f = Fake { HttpReply(200, "{\"ok\":true,\"text\":\"k\"}") }
-        press(f, "a_plain", seq = 7); press(f, "a_plain", seq = 7); press(f, "a_plain", seq = 8)
-        assertEquals(f.calls[0][3], f.calls[1][3])
-        assertTrue(f.calls[0][3] != f.calls[2][3])
+        press(f, "a_plain"); press(f, "a_plain")
+        assertEquals(2, f.calls.size)
+        assertTrue(f.calls[0][3] != f.calls[1][3])
+    }
+
+    @Test fun unknownIdIsStale() {
+        val f = Fake { HttpReply(200, "{}") }
+        assertEquals("Menu changed, try again", press(f, "gone").text)
+        assertTrue(f.calls.isEmpty())
     }
 
     @Test fun webhookReplyPathPicksValue() {
@@ -106,19 +114,19 @@ class PressRunnerTest {
         val noPath = Action("a_np", "NP", does = Does.Webhook("s1", "POST", "/y", "", null))
         val t = Tree(3, Folder("root", "R", children = listOf(noPath)))
         val f = Fake { HttpReply(200, "plain words", "text/plain") }
-        val o = runBlocking { PressRunner({ t }, { listOf(server) }, f).press("a_np", 3, Safety.NONE, 1) }
+        val o = runBlocking { PressRunner({ t }, { listOf(server) }, f).press("a_np", 3, Safety.NONE) }
         assertEquals("plain words", o.text)
     }
 
     @Test fun missingServerNamed() {
-        val o = runBlocking { PressRunner({ tree }, { emptyList() }, Fake { HttpReply(200, "{}") }).press("a_plain", 3, Safety.NONE, 1) }
+        val o = runBlocking { PressRunner({ tree }, { emptyList() }, Fake { HttpReply(200, "{}") }).press("a_plain", 3, Safety.NONE) }
         assertEquals("Server removed", o.text)
     }
 
     @Test fun serverActionOnWebhookHookRefused() {
         val f = Fake { HttpReply(200, "{}") }
         val wh = server.copy(kind = Hook.Kind.WEBHOOK)
-        val o = runBlocking { PressRunner({ tree }, { listOf(wh) }, f).press("a_plain", 3, Safety.NONE, 1) }
+        val o = runBlocking { PressRunner({ tree }, { listOf(wh) }, f).press("a_plain", 3, Safety.NONE) }
         assertEquals("Not a trigger server", o.text)
         assertTrue(f.calls.isEmpty())
     }

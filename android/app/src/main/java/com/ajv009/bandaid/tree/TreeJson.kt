@@ -11,9 +11,11 @@ object TreeJson {
     /**
      * Parses [json]; unknown fields are ignored and items with odd content are kept (see [Tree.problems]).
      * A missing or non-folder root becomes a default root holding whatever could be read. Never throws on shape.
+     * Ids must be unique (presses and edits find items by id): a later duplicate gets a fresh id.
      */
     fun fromJson(json: JSONObject): Tree {
-        val node = json.optJSONObject("root")?.let(::read)
+        val seen = hashSetOf<String>()
+        val node = json.optJSONObject("root")?.let { read(it, seen) }
         val root = when (node) {
             is Folder -> node
             null -> Tree.default().root
@@ -61,13 +63,14 @@ object TreeJson {
             .put("path", d.path).put("body", d.body).also { o -> d.replyPath?.let { o.put("reply", it) } }
     }
 
-    private fun read(o: JSONObject): Node {
-        val id = o.optString("id").ifEmpty { Tree.newId() }
+    private fun read(o: JSONObject, seen: MutableSet<String>): Node {
+        val id = o.optString("id").takeIf { it.isNotEmpty() && it !in seen } ?: Tree.newId()
+        seen += id
         val label = o.optString("label")
         if (o.optString("kind") == "folder") {
             val kids = o.optJSONArray("children") ?: JSONArray()
             return Folder(id, label, enumOr(o.optString("layout"), Layout.ROWS),
-                (0 until kids.length()).map { i -> kids.optJSONObject(i)?.let(::read) ?: unreadable() })
+                (0 until kids.length()).map { i -> kids.optJSONObject(i)?.let { read(it, seen) } ?: unreadable() })
         }
         return Action(id, label, text(o, "color"), text(o, "icon"),
             enumOr(o.optString("safety"), Safety.NONE), readDoes(o.optJSONObject("do")))

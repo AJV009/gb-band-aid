@@ -38,6 +38,7 @@ import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.trigger.Outcome
 import com.ajv009.bandaid.trigger.PressRunner
 import com.ajv009.bandaid.ui.Hint
+import com.ajv009.bandaid.ui.UiRules
 import kotlinx.coroutines.launch
 
 /**
@@ -67,6 +68,7 @@ fun ActionEditor(
     var reply by rememberSaveable(id) { mutableStateOf(wh?.replyPath ?: "") }
     var autoLabel by rememberSaveable(id) { mutableStateOf("") }
     var confirmDelete by rememberSaveable(id) { mutableStateOf(false) }
+    var confirmTest by rememberSaveable(id) { mutableStateOf(false) }
     var testing by rememberSaveable(id) { mutableStateOf(false) }
     var outcome by remember(id) { mutableStateOf<Outcome?>(null) }
     val scope = rememberCoroutineScope()
@@ -79,6 +81,16 @@ fun ActionEditor(
         else Does.Webhook(serverId, method, path.trim(), body, reply.trim().ifEmpty { null }),
     )
     val ready = label.isNotBlank() && server != null && (!isServer || actionId.isNotBlank())
+
+    /** Runs the current draft for real against its server. */
+    fun runTest() {
+        testing = true; outcome = null
+        val a = draft()
+        scope.launch {
+            outcome = PressRunner({ Tree(1, Folder("root", "test", children = listOf(a))) }, { servers }).test(a.id)
+            testing = false
+        }
+    }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(label, { label = it }, label = { Text("Name on the band") }, placeholder = { Text("Lights") },
@@ -115,12 +127,7 @@ fun ActionEditor(
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(enabled = ready && !testing, modifier = Modifier.heightIn(min = 48.dp), onClick = {
-                testing = true; outcome = null
-                val a = draft()
-                scope.launch {
-                    outcome = PressRunner({ Tree(1, Folder("root", "test", children = listOf(a))) }, { servers }).test(a.id)
-                    testing = false
-                }
+                if (UiRules.testNeedsConfirm(safety, risky)) confirmTest = true else runTest()
             }) { Text("Test now") }
             if (testing) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             else Text("Runs it for real", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -133,6 +140,12 @@ fun ActionEditor(
             Button({ onSave(draft()) }, enabled = ready, modifier = Modifier.heightIn(min = 48.dp)) { Text("Save") }
         }
     }
+    if (confirmTest) AlertDialog(
+        onDismissRequest = { confirmTest = false }, title = { Text("Run ${label.ifBlank { "this button" }} now?") },
+        text = { Text("This is a risky button. Test now runs it for real, straight away, without the band's hold or confirm.") },
+        confirmButton = { TextButton({ confirmTest = false; runTest() }) { Text("Run it") } },
+        dismissButton = { TextButton({ confirmTest = false }) { Text("Cancel") } },
+    )
     if (confirmDelete && onDelete != null) AlertDialog(
         onDismissRequest = { confirmDelete = false }, title = { Text("Delete ${label.ifBlank { "this button" }}?") },
         confirmButton = { TextButton({ confirmDelete = false; onDelete() }) { Text("Delete") } },

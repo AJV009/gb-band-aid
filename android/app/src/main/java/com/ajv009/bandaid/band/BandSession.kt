@@ -14,16 +14,19 @@ import java.security.SecureRandom
  * Press key: any app can broadcast a forged band message, and the sender of a broadcast is not always
  * known. So the session has a random key that goes to the band only inside the `ok` / `tree` replies (and
  * [GbLink] sends those only to an allowed Gadgetbridge); a press without the current key is refused with a
- * fresh tree. A `hello` from a verified sender rotates the key; one from an unknown sender keeps it, so a
- * forged hello can't lock the real band out. Presses that run are limited to 5 per 10 seconds, and refusals
- * have their own limit (beyond it a refusal gets a short "Slow down" and no tree), so forged traffic can't
- * make the phone broadcast endlessly.
+ * fresh tree. EVERY `hello` rotates the key, verified sender or not: a forged hello costs the real band one
+ * "Menu changed" (its next press is refused with the new key), and a key that leaked stops working at the next
+ * hello. Presses that run are limited to 5 per 10 seconds, and refusals have their own limit (beyond it a
+ * refusal gets a short "Slow down" and no tree), so forged traffic can't make the phone broadcast endlessly.
  *
  * Hellos are limited the same way (beyond 5 per 10 seconds they get no reply). The key is persisted through
  * [saveKey] / [loadKey] (private app storage) so a process restart doesn't refuse the band's next press.
  *
  * Resends: results are remembered for 5 minutes by (seq, item, version, key), and a resend that arrives while
  * the first press still runs waits for it, so a lost reply never runs a button twice.
+ *
+ * A run that comes back "Menu changed" (the item is gone, or the tree moved on mid-run) is followed by a fresh
+ * tree, so the band redraws instead of offering the same dead button again.
  */
 class BandSession(
     private val tree: () -> Tree,
@@ -45,15 +48,17 @@ class BandSession(
     private val starts = ArrayDeque<Long>()
     private val refusals = ArrayDeque<Long>()
 
-    /** Handles [msg] ([verified] = the sender is a checked Gadgetbridge), calling [send] for each reply as soon as it is ready. */
+    /**
+     * Handles [msg], calling [send] for each reply as soon as it is ready. [verified] (the sender is a checked
+     * Gadgetbridge) is informational: hellos rotate the key either way.
+     */
     suspend fun handle(msg: BandMessage, verified: Boolean = false, send: suspend (BandMessage) -> Unit) {
         when (msg) {
             is BandMessage.Hello -> {
                 val k = synchronized(lock) {
                     if (!within(hellos, clock())) return@handle
                     hellos.addLast(clock())
-                    if (verified || key == null) setKey(newKey())
-                    key!!
+                    newKey().also(::setKey)
                 }
                 send(if (msg.v == tree().version) BandMessage.Ok(k) else BandMessage.TreeMsg(tree(), k))
             }
@@ -122,6 +127,7 @@ class BandSession(
             }
             slot.complete(result)
             send(result)
+            if (result.outcome.text == Outcome.STALE) send(BandMessage.TreeMsg(tree(), synchronized(lock) { key ?: "" }))
         } catch (e: Throwable) {
             synchronized(lock) { running.remove(id) }
             slot.completeExceptionally(e)

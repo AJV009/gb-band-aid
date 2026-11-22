@@ -16,13 +16,14 @@ All requests carry `Authorization: Bearer <secret>`. `<base>` is the URL you typ
   "name": "Example server",
   "actions": [
     { "id": "ping", "label": "Ping", "risky": false },
-    { "id": "garage", "label": "Garage door", "risky": true, "icon": "door", "group": "Home" }
+    { "id": "garage", "label": "Garage door", "risky": true, "icon": "garage", "group": "Home" }
   ]
 }
 ```
 - `protocol` must be exactly `bandaid-trigger/1`. The app refuses anything else ("Not a bandaid-trigger/1 server").
 - `id` is stable. Buttons point at it, so never reuse an id for something else.
 - `label` is the text on the button. `risky` marks actions you would want a confirm or hold for. `icon` and `group` are optional.
+  Icons the band can draw: power, lock, unlock, light, fan, garage, star, bell, home, play, bolt.
 - 401 means a wrong secret. Any other non-2xx status shows as "Server refused (code)".
 
 ## Fire an action
@@ -42,13 +43,14 @@ Reply:
 ```
 - `ok` is required. A 2xx reply without `ok` shows as "Server didn't answer".
 - `text` is shown on the band and the phone. `title` is optional.
-- Answer within about 12 seconds. The app gives up after that. Slow work can carry on in the background and
+- Answer within about 12 seconds, counted from the start of the connection. The app gives up after that. Slow work can carry on in the background and
   report its result some other way (a notification, for example).
 
 ### Idempotency
 
-The band may resend a press (for example after a Bluetooth drop). A resend uses the same `Idempotency-Key`.
-A server should treat a repeated key as the same press and give the same reply without doing the work again.
+The band may resend a press (for example after a Bluetooth drop). The phone answers a resend from its own cache,
+so the server sees the press once. Each press that runs carries a new random `Idempotency-Key`; a server may use it
+to drop exact repeats of one request (a proxy retry, for example).
 
 ### Errors
 

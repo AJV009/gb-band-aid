@@ -48,9 +48,9 @@ class App : Application() {
         bandActivity = BandActivity(this)
         val pressLog = PressLog({ trees.current }, history::add)
         val keyPrefs = getSharedPreferences("band", Context.MODE_PRIVATE)
-        session = BandSession({ trees.current }, { id, v, via, seq ->
+        session = BandSession({ trees.current }, { id, v, via, _ ->
             val started = System.currentTimeMillis()
-            runner.press(id, v, via, seq).also { pressLog.record(id, it, System.currentTimeMillis() - started) }
+            runner.press(id, v, via).also { pressLog.record(id, it, System.currentTimeMillis() - started) }
         },
             loadKey = { keyPrefs.getString("pressKey", null) }, saveKey = { keyPrefs.edit().putString("pressKey", it).apply() })
         Thread { gb.register() }.start()

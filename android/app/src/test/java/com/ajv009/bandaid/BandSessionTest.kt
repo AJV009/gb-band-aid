@@ -117,10 +117,18 @@ class BandSessionTest {
         assertEquals(6, calls.size)
     }
 
-    @Test fun unverifiedHelloKeepsCurrentKey() {
+    @Test fun unverifiedHelloAlsoRotatesKey() {
         val k = hello()
-        assertEquals(listOf<BandMessage>(BandMessage.Ok(k)), run(BandMessage.Hello(5), false))
-        assertEquals(listOf(BandMessage.Busy(7), BandMessage.Result(7, ok)), run(press(k)))
+        assertEquals(listOf<BandMessage>(BandMessage.Ok("key1")), run(BandMessage.Hello(5), false))
+        assertEquals(BandMessage.Result(7, Outcome.fail(Outcome.STALE)), run(press(k))[0])
+        assertEquals(listOf(BandMessage.Busy(8), BandMessage.Result(8, ok)), run(press("key1", n = 8)))
+    }
+
+    @Test fun staleRunSendsFreshTree() {
+        val s = BandSession({ tree }, { _, _, _, _ -> Outcome.fail(Outcome.STALE) }, { now }, { "kk" })
+        runBlocking { s.onMessage(BandMessage.Hello(5), true) }
+        assertEquals(listOf(BandMessage.Busy(7), BandMessage.Result(7, Outcome.fail(Outcome.STALE)), BandMessage.TreeMsg(tree, "kk")),
+            runBlocking { s.onMessage(press("kk")) })
     }
 
     @Test fun refusalsAreRateLimitedAndStopSendingTree() {
@@ -161,7 +169,7 @@ class BandSessionTest {
         assertEquals("kk", saved)
         val second = BandSession({ tree }, { _, _, _, _ -> ok }, { now }, { "other" }, { saved }, { saved = it })
         assertEquals(listOf(BandMessage.Busy(7), BandMessage.Result(7, ok)), runBlocking { second.onMessage(press("kk")) })
-        assertEquals(listOf<BandMessage>(BandMessage.Ok("kk")), runBlocking { second.onMessage(BandMessage.Hello(5), false) })
+        assertEquals(listOf<BandMessage>(BandMessage.Ok("other")), runBlocking { second.onMessage(BandMessage.Hello(5), false) })
     }
 
     @Test fun reRegisterOnSchedule() {

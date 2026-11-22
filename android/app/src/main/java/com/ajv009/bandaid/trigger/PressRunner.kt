@@ -22,11 +22,17 @@ class PressRunner(
 ) {
     private val client = TriggerClient(http)
 
-    /** Press [itemId] as seen at tree [version]; [seq] makes a BLE resend reuse the same Idempotency-Key ([key] overrides it). */
-    suspend fun press(itemId: String, version: Int, via: Safety, seq: Int, key: String? = null): Outcome = withContext(Dispatchers.IO) {
+    /**
+     * Press [itemId] as seen at tree [version]. Every run gets a fresh random Idempotency-Key: BLE resends are
+     * already answered from [com.ajv009.bandaid.band.BandSession]'s cache, and a reinstalled band app may reuse
+     * a sequence number, which must not turn a new press into a silent server-side no-op.
+     * An id the tree doesn't have reads as a stale menu.
+     */
+    suspend fun press(itemId: String, version: Int, via: Safety): Outcome = withContext(Dispatchers.IO) {
         val current = tree()
         if (version != current.version) return@withContext Outcome.fail(Outcome.STALE)
-        val node = current.find(itemId) as? Action ?: return@withContext Outcome.fail(Outcome.NOT_A_BUTTON)
+        val found = current.find(itemId) ?: return@withContext Outcome.fail(Outcome.STALE)
+        val node = found as? Action ?: return@withContext Outcome.fail(Outcome.NOT_A_BUTTON)
         if (node.safety != via) return@withContext Outcome.fail(Outcome.STALE)
         val does = node.does
         val serverId = when (does) {
@@ -35,18 +41,18 @@ class PressRunner(
         }
         val server = servers().firstOrNull { it.id == serverId } ?: return@withContext Outcome.fail(Outcome.REMOVED)
         if (does is Does.ServerAction && server.kind != Hook.Kind.TRIGGER) return@withContext Outcome.fail(Outcome.NOT_TRIGGER)
-        val idem = key ?: UUID.nameUUIDFromBytes("$itemId/$version/$seq".toByteArray()).toString()
+        val idem = UUID.randomUUID().toString()
         when (does) {
             is Does.ServerAction -> client.trigger(server, does.actionId, idem)
             is Does.Webhook -> webhook(server, does, idem)
         }
     }
 
-    /** A Test-button press from the phone: no band, so a fresh random key. */
+    /** A Test-button press from the phone: runs [itemId] with the safety it already has. */
     suspend fun test(itemId: String): Outcome {
         val t = tree()
         val safety = (t.find(itemId) as? Action)?.safety ?: Safety.NONE
-        return press(itemId, t.version, safety, 0, UUID.randomUUID().toString())
+        return press(itemId, t.version, safety)
     }
 
     private fun webhook(server: Hook, does: Does.Webhook, idem: String): Outcome {
