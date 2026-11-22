@@ -84,7 +84,7 @@ fun AppearancePicker(color: String?, icon: String?, onColor: (String?) -> Unit, 
         }
         Text("Icon", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf<String?>(null) .plus(BandIcons.all.keys).forEach { name ->
+            listOf<String?>(null) .plus(BandIcons.ids).forEach { name ->
                 val on = name == icon
                 Box(
                     Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
@@ -94,7 +94,7 @@ fun AppearancePicker(color: String?, icon: String?, onColor: (String?) -> Unit, 
                     contentAlignment = Alignment.Center,
                 ) {
                     if (name == null) Text("None", style = MaterialTheme.typography.labelSmall)
-                    else Icon(BandIcons.all.getValue(name), null, tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                    else Icon(BandIcons.painter(name)!!, null, modifier = Modifier.size(28.dp), tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

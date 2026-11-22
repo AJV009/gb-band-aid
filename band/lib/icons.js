@@ -1,7 +1,7 @@
 // Generic monochrome icons shipped in assets (i_<name>_<size>.png, sizes 24/48/64).
 
 /** Icons a button can carry; the phone app (BandIcons.kt) offers exactly this list. */
-export const USER_ICONS = ['power', 'lock', 'unlock', 'light', 'fan', 'garage', 'star', 'bell', 'home', 'play', 'bolt']
+export const USER_ICONS = ['lock', 'unlock', 'light', 'power', 'bell', 'home', 'play', 'star', 'bolt', 'fan', 'garage', 'snowflake', 'engine', 'door_lock', 'door_unlock', 'trunk_lock', 'trunk_open']
 
 /** Icons the band app itself draws (folders, results, chevron). */
 export const UI_ICONS = ['folder', 'check', 'cross', 'chevron']

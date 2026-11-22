@@ -157,10 +157,9 @@ private fun Badge(node: Node) {
     val bg = if (action == null) MaterialTheme.colorScheme.secondaryContainer else BandIcons.color(action.color)
     val fg = if (action == null) MaterialTheme.colorScheme.onSecondaryContainer else Color.White
     Box(Modifier.size(36.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-        Icon(
-            if (action == null) Icons.Filled.Folder else BandIcons.all[action.icon] ?: Icons.Filled.TouchApp,
-            null, tint = fg, modifier = Modifier.size(20.dp),
-        )
+        val custom = BandIcons.painter(action?.icon)
+        if (custom != null) Icon(custom, null, tint = fg, modifier = Modifier.size(20.dp))
+        else Icon(if (action == null) Icons.Filled.Folder else Icons.Filled.TouchApp, null, tint = fg, modifier = Modifier.size(20.dp))
     }
 }
 

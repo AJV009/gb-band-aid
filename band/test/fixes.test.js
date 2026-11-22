@@ -31,14 +31,13 @@ test('blockedText: why a confirmed press was not sent', () => {
   assert.equal(blockedText('ok', true), 'Another press is running - not sent')
 })
 
-test('every icon has 24 and 48 px PNGs; result icons also 64 px', () => {
-  for (const n of ICON_NAMES) for (const s of [24, 48]) assert.ok(existsSync(join(BAND, 'assets/band7', `i_${n}_${s}.png`)), `${n} ${s}`)
-  for (const n of ['check', 'cross']) assert.ok(existsSync(join(BAND, 'assets/band7', `i_${n}_64.png`)), n)
+test('every icon has 24, 48 and 64 px PNGs', () => {
+  for (const n of ICON_NAMES) for (const s of [24, 48, 64]) assert.ok(existsSync(join(BAND, 'assets/band7', `i_${n}_${s}.png`)), `${n} ${s}`)
 })
 
-test('user icon set is generic: no car, includes the phone set', () => {
+test('user icon set: old ids stay, new vehicle ids present, no bare car', () => {
   assert.equal(USER_ICONS.includes('car'), false)
-  assert.deepEqual([...USER_ICONS].sort(), ['bell', 'bolt', 'fan', 'garage', 'home', 'light', 'lock', 'play', 'power', 'star', 'unlock'])
+  for (const n of ['bell', 'bolt', 'fan', 'garage', 'home', 'light', 'lock', 'play', 'power', 'star', 'unlock', 'snowflake', 'engine', 'door_lock', 'door_unlock', 'trunk_lock', 'trunk_open']) assert.ok(USER_ICONS.includes(n), n)
 })
 
 test('no band JS file is over 300 lines', () => {

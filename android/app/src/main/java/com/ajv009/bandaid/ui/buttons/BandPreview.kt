@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
@@ -68,7 +69,7 @@ private val DIM = Color(0xFF6A6A6A)
 @Composable
 fun BandPreview(folder: Folder, scale: Float = 0.7f, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val painters = BandIcons.all.mapValues { rememberVectorPainter(it.value) }
+    val painters = BandIcons.res.mapValues { painterResource(it.value) }
     val chevron = rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight)
     val folderIcon = rememberVectorPainter(Icons.Filled.Folder)
     val density = LocalDensity.current

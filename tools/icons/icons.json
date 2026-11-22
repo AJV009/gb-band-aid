@@ -1,0 +1,27 @@
+{
+  "_doc": "Single source of truth for the Band-Aid icon set. 'src' is a file in svg/ (Tabler outline icon, MIT) or a composition {base, badge}: base glyph with a small badge glyph in the lower-right corner. 'user' icons are offered by the phone editor and drawn by the band; the rest are band UI glyphs. 'old' lists ids kept stable from earlier releases. Order here is the picker order.",
+  "tabler": "v3.52.0 (4581ad20d8d13e24f6c3be75caaea1c4ad6c4b35)",
+  "icons": [
+    {"id": "lock", "src": "lock", "user": true},
+    {"id": "unlock", "src": "lock-open", "user": true},
+    {"id": "light", "src": "bulb", "user": true},
+    {"id": "power", "src": "power", "user": true},
+    {"id": "bell", "src": "bell", "user": true},
+    {"id": "home", "src": "home", "user": true},
+    {"id": "play", "src": "player-play", "user": true},
+    {"id": "star", "src": "star", "user": true},
+    {"id": "bolt", "src": "bolt", "user": true},
+    {"id": "fan", "src": "propeller", "user": true},
+    {"id": "garage", "src": "building-warehouse", "user": true},
+    {"id": "snowflake", "src": "snowflake", "user": true},
+    {"id": "engine", "src": "engine", "user": true},
+    {"id": "door_lock", "src": {"base": "car-door-panel", "badge": "lock"}, "user": true},
+    {"id": "door_unlock", "src": {"base": "car-door-panel", "badge": "lock-open"}, "user": true},
+    {"id": "trunk_lock", "src": {"base": "car-rear", "badge": "lock"}, "user": true},
+    {"id": "trunk_open", "src": "car-rear-open", "user": true},
+    {"id": "folder", "src": "folder"},
+    {"id": "check", "src": "check"},
+    {"id": "cross", "src": "x"},
+    {"id": "chevron", "src": "chevron-right"}
+  ]
+}

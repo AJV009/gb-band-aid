@@ -1,0 +1,9 @@
+<!-- Band-Aid original (not from Tabler), drawn in Tabler's 24 px outline style: car in side view, rear on the right, tailgate raised diagonally. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4.5 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M13.5 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M4.5 19h-1.5v-5l2.5 -5h6.5" />
+  <path d="M3 14h15v5h-0.5m-5 0h-3" />
+  <path d="M12 9l4 5" />
+  <path d="M12 9l6 -6l4 3.5l-5 5.5" />
+</svg>
