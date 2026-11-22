@@ -6,3 +6,4 @@ local.properties
 *.zab
 node_modules/
 dist/
+__pycache__/
