@@ -1,0 +1,98 @@
+// Link state machine: hello handshake, press key, sequence numbers, timeouts. No device APIs, so testable.
+
+import { helloText, pressText } from './proto.js'
+
+export const HELLO_TIMEOUT_MS = 3000
+export const PRESS_TIMEOUT_MS = 15000
+
+/**
+ * deps: send(text), emit(event), save(tree, seq), setTimer(fn, ms) -> id, clearTimer(id).
+ * cached: {tree, seq} from the last run. Events: {e:'phone', status}, {e:'tree'}, {e:'busy', n}, {e:'result', ok, title, text}.
+ * status(): 'wait' (hello sent) | 'none' (no answer) | 'nokey' (phone gave no press key) | 'ok'.
+ */
+export class Session {
+  constructor(deps, cached) {
+    this.d = deps
+    this.tree = cached && cached.tree ? cached.tree : null
+    this.seq = cached && cached.seq ? cached.seq : 0
+    this.key = ''
+    this.state = 'wait'
+    this.pending = null
+    this.helloTimer = 0
+  }
+
+  /** Starts the hello timeout; call when the channel open is sent. */
+  start() {
+    this.state = 'wait'
+    this.d.clearTimer(this.helloTimer)
+    this.helloTimer = this.d.setTimer(() => {
+      this.helloTimer = 0
+      if (this.state === 'wait') this.setState('none')
+    }, HELLO_TIMEOUT_MS)
+  }
+
+  /** The phone acknowledged the open: say hello with the cached tree version. */
+  onOpenAck() {
+    this.d.send(helloText(this.tree ? this.tree.version : 0))
+  }
+
+  /** 'wait' | 'none' | 'nokey' | 'ok'. */
+  status() { return this.state }
+
+  setState(s) {
+    if (s === this.state) return
+    this.state = s
+    this.d.emit({ e: 'phone', status: s })
+  }
+
+  /** A parsed phone message (see proto.parseIn). */
+  receive(m) {
+    if (m.t === 'ok' || m.t === 'tree') this.onSync(m)
+    else if (m.t === 'busy') this.onBusy(m)
+    else if (m.t === 'result') this.onResult(m)
+  }
+
+  onSync(m) {
+    this.d.clearTimer(this.helloTimer)
+    this.helloTimer = 0
+    this.key = m.k || ''
+    if (m.t === 'tree') {
+      this.tree = m.tree
+      this.d.save(this.tree, this.seq)
+    }
+    this.setState(this.key ? 'ok' : 'nokey')
+    if (m.t === 'tree') this.d.emit({ e: 'tree' })
+  }
+
+  onBusy(m) {
+    if (!this.pending || this.pending.n !== m.n) return
+    this.armPress(m.n)
+    this.d.emit({ e: 'busy', n: m.n })
+  }
+
+  onResult(m) {
+    if (!this.pending || this.pending.n !== m.n) return
+    this.d.clearTimer(this.pending.timer)
+    this.pending = null
+    this.d.emit({ e: 'result', ok: m.ok, title: m.title, text: m.text })
+  }
+
+  armPress(n) {
+    this.d.clearTimer(this.pending.timer)
+    this.pending.timer = this.d.setTimer(() => {
+      this.pending = null
+      this.d.emit({ e: 'result', ok: false, title: 'No reply', text: 'The phone did not answer.' })
+    }, PRESS_TIMEOUT_MS)
+  }
+
+  /** Sends a press of [id] ('tap' | 'confirm' | 'hold'); returns its n, or null when it can't run. */
+  press(id, via) {
+    if (this.state !== 'ok' || !this.key || !this.tree || this.pending) return null
+    this.seq += 1
+    this.pending = { n: this.seq, id: id, timer: 0 }
+    this.d.save(this.tree, this.seq)
+    this.d.send(pressText(id, this.tree.version, this.seq, via, this.key))
+    this.armPress(this.seq)
+    return this.seq
+  }
+}

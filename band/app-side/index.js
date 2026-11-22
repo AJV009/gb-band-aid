@@ -1,0 +1,1 @@
+AppSideService({ onInit() {}, onRun() {}, onDestroy() {} })
