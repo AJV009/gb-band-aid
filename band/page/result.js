@@ -1,5 +1,6 @@
 // Result page: check or cross, the phone's reply, Back; vibrates and returns by itself after 4 s.
 
+import { globals } from '../lib/link.js'
 import { iconSrc } from '../lib/icons.js'
 import { COLORS } from '../lib/layout.js'
 import { blackBg, text, bottomButton } from '../lib/ui.js'
@@ -21,6 +22,7 @@ Page({
     try { this.p = JSON.parse(param) } catch (e) { this.p = { ok: false, title: 'Error', text: '' } }
   },
   build() {
+    globals().page = { kind: 'result', depth: 0 }
     const p = this.p
     try { hmUI.setStatusBarVisible(false) } catch (e) { /* older firmware */ }
     blackBg(368)

@@ -75,10 +75,11 @@ test('fillSpec: square-cornered sliver until wide enough for the radius', () => 
   assert.deepEqual(fillSpec(1000, 186), { w: 186, radius: 16 })
 })
 
-test('sideAction: any key release/click goes to root from a folder, default at root', () => {
-  assert.equal(sideAction('f', 'CLICK'), 'root')
-  assert.equal(sideAction('f', 'RELEASE'), 'root')
-  assert.equal(sideAction('f', 'PRESS'), 'ignore')
-  assert.equal(sideAction(null, 'CLICK'), 'default')
-  assert.equal(sideAction(null, 'PRESS'), 'default')
+test('sideAction: back `depth` pages on click/release in a folder, swallow other actions, default at root', () => {
+  assert.deepEqual(sideAction(2, 'CLICK'), { act: 'back', steps: 2 })
+  assert.deepEqual(sideAction(1, 'RELEASE'), { act: 'back', steps: 1 })
+  assert.deepEqual(sideAction(3, 'PRESS'), { act: 'ignore' })
+  assert.deepEqual(sideAction(3, 'LONG_PRESS'), { act: 'ignore' })
+  assert.deepEqual(sideAction(0, 'CLICK'), { act: 'default' })
+  assert.deepEqual(sideAction(0, 'PRESS'), { act: 'default' })
 })

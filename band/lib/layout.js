@@ -57,8 +57,8 @@ export function fillSpec(elapsed, rowW) {
   return w >= 32 ? { w: w, radius: 16 } : { w: 1, radius: 0 }
 }
 
-/** What the side button does: 'root' from a folder on click/release, 'default' (exit) at root, else 'ignore'. */
-export function sideAction(folderId, action) {
-  if (!folderId) return 'default'
-  return action === 'CLICK' || action === 'RELEASE' ? 'root' : 'ignore'
+/** Side button: {act:'back', steps} on click/release inside a folder at [depth], 'ignore' for its other actions, 'default' (exit) at root. */
+export function sideAction(depth, action) {
+  if (!depth) return { act: 'default' }
+  return action === 'CLICK' || action === 'RELEASE' ? { act: 'back', steps: depth } : { act: 'ignore' }
 }

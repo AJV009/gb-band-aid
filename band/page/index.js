@@ -2,7 +2,8 @@
 
 import { open, release, globals } from '../lib/link.js'
 import { findFolder, folderSig, folderTitle } from '../lib/tree.js'
-import { contentHeight, cooling, capItems, sideAction, COOLDOWN_MS, COLORS } from '../lib/layout.js'
+import { contentHeight, cooling, capItems, COOLDOWN_MS, COLORS } from '../lib/layout.js'
+import { hookSideButton, continueBack } from '../lib/side.js'
 import { blackBg, text, notice, toast, drawItem } from '../lib/ui.js'
 
 const NOTICE_NOKEY = 'Allow Gadgetbridge in the Band-Aid phone app'
@@ -13,6 +14,7 @@ Page({
     try { p = param ? JSON.parse(param) : {} } catch (e) { p = {} }
     this.param = p
     this.folderId = p.folder || null
+    this.depth = this.folderId ? (p.depth || 1) : 0
     this.alive = true
     this.labels = {}
   },
@@ -22,7 +24,9 @@ Page({
     try { hmUI.setStatusBarVisible(false) } catch (e) { /* older firmware */ }
     this.handler = (ev) => this.onEvent(ev)
     this.session = open(this.handler)
-    this.watchSideButton()
+    g.page = { kind: 'index', depth: this.depth }
+    hookSideButton()
+    if (continueBack()) return
     g.cool = Math.max(g.cool || 0, Date.now() + COOLDOWN_MS)
     blackBg(368)
     const tree = this.session.tree
@@ -31,7 +35,7 @@ Page({
     if (status === 'nokey') return notice(NOTICE_NOKEY)
     if (!tree) return notice(status === 'none' ? 'Phone app not reachable' : 'Connecting...')
     const folder = findFolder(tree.root, this.folderId)
-    if (!folder) return this.reload({ folder: null })
+    if (!folder) return this.reload({ folder: null, depth: 0 })
     this.sig = folderSig(folder)
     this.draw(folder, status === 'ok' || status === 'wait')
     const go = g.confirmed
@@ -71,23 +75,8 @@ Page({
     this.run(item.id, 'hold')
   },
 
-  /** Side button: root from a subfolder, system default (exit) at root. The key value is logged to confirm on device. */
-  watchSideButton() {
-    try {
-      hmApp.registerKeyEvent((key, action) => {
-        console.log('side key', key, action)
-        const a = hmApp.action
-        const name = a && action === a.CLICK ? 'CLICK' : a && action === a.RELEASE ? 'RELEASE' : 'OTHER'
-        if (sideAction(this.folderId, name) !== 'root') return false
-        this.reload({ folder: null })
-        return true
-      })
-      this.keyHooked = true
-    } catch (e) { /* hook unavailable: system default applies */ }
-  },
-
   open(id) {
-    hmApp.gotoPage({ url: 'page/index', param: JSON.stringify({ folder: id }) })
+    hmApp.gotoPage({ url: 'page/index', param: JSON.stringify({ folder: id, depth: this.depth + 1 }) })
   },
 
   /** Sends the press and marks the row busy. */
@@ -117,7 +106,7 @@ Page({
     } else if (ev.e === 'tree') {
       const f = findFolder(this.session.tree.root, this.folderId)
       if (this.view === 'empty' || this.view === 'notice') this.reload({})
-      else if (!f) this.reload({ folder: null })
+      else if (!f) this.reload({ folder: null, depth: 0 })
       else if (folderSig(f) !== this.sig) this.reload({})
     }
   },
@@ -125,6 +114,5 @@ Page({
   onDestroy() {
     this.alive = false
     release(this.handler)
-    if (this.keyHooked) { try { hmApp.unregisterKeyEvent() } catch (e) { /* ignore */ } }
   },
 })

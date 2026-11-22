@@ -9,6 +9,7 @@ Page({
     try { this.p = JSON.parse(param) } catch (e) { this.p = { id: '', label: '' } }
   },
   build() {
+    globals().page = { kind: 'confirm', depth: 0 }
     try { hmUI.setStatusBarVisible(false) } catch (e) { /* older firmware */ }
     blackBg(368)
     text({ x: 8, y: 60, w: 178, h: 150, text: this.p.label + '?', text_size: 32 })
