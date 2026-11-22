@@ -95,7 +95,9 @@ function attach(targets, item, r, fill, ctx) {
     w.addEventListener(hmUI.event.CLICK_DOWN, (info) => { down = info; if (fill && ctx.phoneOk) start() })
     // A slide (list scroll) cancels the hold as soon as it travels past MOVE_LIMIT from the down point.
     if (hmUI.event.MOVE !== undefined) {
-      w.addEventListener(hmUI.event.MOVE, (info) => { if (movedTooFar(down, info)) { stop(); down = null } })
+      try {
+        w.addEventListener(hmUI.event.MOVE, (info) => { if (movedTooFar(down, info)) { stop(); down = null } })
+      } catch (e) { /* firmware rejects MOVE on this widget: keep CLICK_DOWN/UP only */ }
     }
     w.addEventListener(hmUI.event.CLICK_UP, (info) => {
       const moved = movedTooFar(down, info)

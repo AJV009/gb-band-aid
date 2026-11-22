@@ -57,12 +57,15 @@ Read this before you put anything risky on a button.
 - With **Allow watch app messages** on, any app installed on the phone can register itself in Gadgetbridge as the
   band app's companion and then receive what the band sends, and send messages to the band.
 - The phone app gives the band a press key and only answers presses that carry it. A new key is made every time the
-  band says hello (each time the band app opens). An app that got hold of the key can use it only until the next
-  hello. A forged hello costs the real band one "Menu changed, try again".
+  band says hello (each time the band app opens). Rotating the key does not stop an app that stays registered as
+  the Gadgetbridge companion: it sees the new key in the band's next press. Such an app can send presses, including
+  holds, for as long as it listens. Key rotation only limits a key that leaked once. A forged hello may cost the
+  real band one "Menu changed, try again".
 - The hold and confirm steps happen on the band. An app that talks to Gadgetbridge directly can skip them.
   They protect against stray touches, not against a hostile app.
 - So keep real checks for risky actions on your server: rate limits, time windows, a second factor, whatever fits.
   Root, or an app with Gadgetbridge's own permissions, can press any button.
+- If you do not trust the apps on your phone, turn off "Allow watch app messages".
 
 ## Build from source
 
