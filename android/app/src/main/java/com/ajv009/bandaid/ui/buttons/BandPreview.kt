@@ -42,7 +42,12 @@ import androidx.compose.ui.unit.dp
 import com.ajv009.bandaid.trigger.Outcome
 import com.ajv009.bandaid.tree.Action
 import com.ajv009.bandaid.tree.Folder
+import com.ajv009.bandaid.tree.Does
+import com.ajv009.bandaid.tree.Label
 import com.ajv009.bandaid.tree.Layout
+import com.ajv009.bandaid.tree.Node
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.TextUnit
 
 private const val W = 194f
 private const val H = 368f
@@ -50,10 +55,14 @@ private val BAND_BG = Color.Black
 private val GREY = Color(0xFF959595)
 private val OK = Color(0xFF21C96D)
 private val BAD = Color(0xFFFE394E)
+private val RED = Color(0xFFFE394E)
+private val DIM = Color(0xFF6A6A6A)
 
 /**
- * Draws [folder] the way the band does, on its 194 x 368 screen (numbers from the band UI spec): title at the
- * top, then rows (x 4, w 186, h 64, gap 8, from y 48) or two columns of 92 x 88 tiles on a 96 px pitch.
+ * Draws [folder] the way the band does, on its 194 x 368 screen (numbers from band/lib/layout.js and ui.js):
+ * title at the top, then rows (x 4, w 186, h 64, gap 8, from y 48) or two columns of 92 x 92 tiles on a 96 px
+ * pitch. Tile labels wrap to 2 lines at 18 px, rows show 1 line at 28 px, labels are dim, risky items have a
+ * red outline. Nothing is drawn outside the item it belongs to.
  * [scale] shrinks the whole picture to fit the phone page.
  */
 @Composable
@@ -69,42 +78,51 @@ fun BandPreview(folder: Folder, scale: Float = 0.7f, modifier: Modifier = Modifi
         val k = size.width / W
         scale(k, k, pivot = Offset.Zero) {
             drawRect(BAND_BG, size = Size(W, H))
-            label(measurer, folder.label, Offset(0f, 14f), W, unit(18f), GREY, center = true)
-            clipRect(0f, 0f, W, H) {
-                if (folder.layout == Layout.TILES) tiles(folder, measurer, unit, painters, chevron, folderIcon)
-                else rows(folder, measurer, unit, painters, chevron, folderIcon)
-            }
+            val kit = Kit(measurer, unit, painters, chevron, folderIcon)
+            label(kit, folder.label, Offset(0f, 14f), W, 24f, 18f, GREY, center = true, lines = 1)
+            clipRect(0f, 0f, W, H) { if (folder.layout == Layout.TILES) tiles(folder, kit) else rows(folder, kit) }
         }
     }
 }
 
-private fun DrawScope.rows(
-    f: Folder, m: TextMeasurer, unit: (Float) -> androidx.compose.ui.unit.TextUnit, icons: Map<String, Painter>,
-    chevron: Painter, folderIcon: Painter,
-) {
+/** What the item drawers share: the text measurer, the px-to-sp converter and the painters. */
+private class Kit(
+    val m: TextMeasurer, val unit: (Float) -> TextUnit, val icons: Map<String, Painter>,
+    val chevron: Painter, val folderIcon: Painter,
+)
+
+private fun risky(n: Node) = ((n as? Action)?.does as? Does.ServerAction)?.risky == true
+
+/** The item's rounded background, plus the red outline of a risky one. */
+private fun DrawScope.card(n: Node, at: Offset, size: Size) {
+    drawRoundRect(BandIcons.color((n as? Action)?.color), at, size, CornerRadius(16f))
+    if (risky(n)) drawRoundRect(RED, at + Offset(1f, 1f), Size(size.width - 2f, size.height - 2f), CornerRadius(15f), style = Stroke(2f))
+}
+
+/** Rows: icon 24 at (12, 20), one line of 28 px text in a 56 high box at x 46 (14 without icon), 28 px kept for the chevron. */
+private fun DrawScope.rows(f: Folder, k: Kit) {
     f.children.forEachIndexed { i, n ->
         val y = 48f + i * 72f
-        val color = (n as? Action)?.color
-        drawRoundRect(BandIcons.color(color), Offset(4f, y), Size(186f, 64f), CornerRadius(16f))
-        val icon = if (n is Action) icons[n.icon] else folderIcon
-        val textX = if (icon != null) 44f else 14f
-        icon?.let { glyph(it, Offset(10f, y + 20f), 24f) }
-        label(m, n.label, Offset(textX, y + 15f), (if (n is Folder) 140f else 170f) - (textX - 14f), unit(28f), Color.White)
-        if (n is Folder) glyph(chevron, Offset(162f, y + 20f), 24f)
+        card(n, Offset(4f, y), Size(186f, 64f))
+        val icon = when (n) { is Action -> k.icons[n.icon]; is Folder -> k.folderIcon; is Label -> null }
+        icon?.let { glyph(it, Offset(16f, y + 20f), 24f) }
+        val x = if (icon != null) 50f else 18f
+        label(k, n.label, Offset(x, y + 4f), 186f - (x - 4f) - 28f, 56f, 28f, if (n is Label) DIM else Color.White, center = false, lines = 1)
+        if (n is Folder) glyph(k.chevron, Offset(162f, y + 20f), 24f)
     }
 }
 
-private fun DrawScope.tiles(
-    f: Folder, m: TextMeasurer, unit: (Float) -> androidx.compose.ui.unit.TextUnit, icons: Map<String, Painter>,
-    chevron: Painter, folderIcon: Painter,
-) {
+/** Tiles: 92 x 92 on a 96 pitch, icon 48 at (22, 4), label 18 px in an 88 x 38 box at (2, 52), up to 2 lines. */
+private fun DrawScope.tiles(f: Folder, k: Kit) {
     f.children.forEachIndexed { i, n ->
         val x = if (i % 2 == 0) 3f else 99f
         val y = 48f + (i / 2) * 96f
-        drawRoundRect(BandIcons.color((n as? Action)?.color), Offset(x, y), Size(92f, 88f), CornerRadius(16f))
-        (if (n is Action) icons[n.icon] else folderIcon)?.let { glyph(it, Offset(x + 30f, y + 6f), 32f) }
-        if (n is Folder) glyph(chevron, Offset(x + 66f, y + 2f), 24f)
-        label(m, n.label, Offset(x + 4f, y + 48f), 84f, unit(18f), Color.White, center = true, lines = 2)
+        card(n, Offset(x, y), Size(92f, 92f))
+        val icon = when (n) { is Action -> k.icons[n.icon] ?: k.icons["star"]; is Folder -> k.folderIcon; is Label -> null }
+        icon?.let { glyph(it, Offset(x + 22f, y + 4f), 48f) }
+        if (n is Folder) glyph(k.chevron, Offset(x + 64f, y + 4f), 24f)
+        if (n is Label) label(k, n.label, Offset(x + 2f, y + 2f), 88f, 88f, 18f, DIM, center = true, lines = 2)
+        else label(k, n.label, Offset(x + 2f, y + 52f), 88f, 38f, 18f, Color.White, center = true, lines = 2)
     }
 }
 
@@ -112,15 +130,19 @@ private fun DrawScope.glyph(p: Painter, at: Offset, size: Float) {
     translate(at.x, at.y) { with(p) { draw(Size(size, size), colorFilter = ColorFilter.tint(Color.White)) } }
 }
 
+/**
+ * Text wrapped at [width], at most [lines] lines (ellipsis only on the last, line height 1.06 x [size], so 2 lines of 18 px are 38 px), centred vertically in a box
+ * [height] high at [at], at [size] band px.
+ */
 private fun DrawScope.label(
-    m: TextMeasurer, text: String, at: Offset, width: Float, fontSize: androidx.compose.ui.unit.TextUnit,
-    color: Color, center: Boolean = false, lines: Int = 1,
+    k: Kit, text: String, at: Offset, width: Float, height: Float, size: Float, color: Color, center: Boolean, lines: Int,
 ) {
-    val result = m.measure(
-        text, TextStyle(color = color, fontSize = fontSize, textAlign = if (center) TextAlign.Center else TextAlign.Start),
-        overflow = TextOverflow.Ellipsis, maxLines = lines, constraints = Constraints(minWidth = if (center) width.toInt() else 0, maxWidth = width.toInt().coerceAtLeast(1)),
+    val result = k.m.measure(
+        text, TextStyle(color = color, fontSize = k.unit(size), lineHeight = k.unit(kotlin.math.round(size * 1.06f)), textAlign = if (center) TextAlign.Center else TextAlign.Start),
+        overflow = TextOverflow.Ellipsis, maxLines = lines,
+        constraints = Constraints(minWidth = if (center) width.toInt() else 0, maxWidth = width.toInt().coerceAtLeast(1)),
     )
-    drawText(result, topLeft = at)
+    drawText(result, topLeft = at + Offset(0f, (height - result.size.height).coerceAtLeast(0f) / 2f))
 }
 
 /** What the band's result page would show for [outcome]: the mark, the title and the reply text, on black. */

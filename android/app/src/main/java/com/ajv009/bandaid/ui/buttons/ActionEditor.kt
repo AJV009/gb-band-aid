@@ -33,7 +33,6 @@ import com.ajv009.bandaid.routing.Hook
 import com.ajv009.bandaid.tree.Action
 import com.ajv009.bandaid.tree.Does
 import com.ajv009.bandaid.tree.Folder
-import com.ajv009.bandaid.tree.Safety
 import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.trigger.Outcome
 import com.ajv009.bandaid.trigger.PressRunner
@@ -57,7 +56,6 @@ fun ActionEditor(
     var label by rememberSaveable(id) { mutableStateOf(initial.label) }
     var color by rememberSaveable(id) { mutableStateOf(initial.color) }
     var icon by rememberSaveable(id) { mutableStateOf(initial.icon) }
-    var safety by rememberSaveable(id) { mutableStateOf(initial.safety) }
     var isServer by rememberSaveable(id) { mutableStateOf(wh == null) }
     var serverId by rememberSaveable(id) { mutableStateOf(sa?.serverId ?: wh?.serverId ?: "") }
     var actionId by rememberSaveable(id) { mutableStateOf(sa?.actionId ?: "") }
@@ -76,7 +74,7 @@ fun ActionEditor(
     val server = servers.firstOrNull { it.id == serverId }
 
     fun draft(): Action = initial.copy(
-        label = label.trim(), color = color, icon = icon, safety = safety,
+        label = label.trim(), color = color, icon = icon,
         does = if (isServer) Does.ServerAction(serverId, actionId, risky)
         else Does.Webhook(serverId, method, path.trim(), body, reply.trim().ifEmpty { null }),
     )
@@ -108,7 +106,6 @@ fun ActionEditor(
             val follow = label.isBlank() || label == autoLabel
             actionId = a.id; risky = a.risky; autoLabel = a.label
             if (follow) label = a.label
-            if (a.risky && safety == Safety.NONE) safety = Safety.HOLD
         }
         if (!isServer) {
             MethodPicker(method) { method = it }
@@ -120,14 +117,13 @@ fun ActionEditor(
                 singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         AppearancePicker(color, icon, { color = it }, { icon = it })
-        SafetyPicker(safety) { safety = it }
-        if (isServer && risky && safety != Safety.HOLD) Text(
-            "The server marks this risky and a hold is the default. It's your call, but a stray touch can now run it.",
+        if (isServer && risky) Text(
+            "The server marks this risky, so it has a red outline on the band.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(enabled = ready && !testing, modifier = Modifier.heightIn(min = 48.dp), onClick = {
-                if (UiRules.testNeedsConfirm(safety, risky)) confirmTest = true else runTest()
+                if (UiRules.testNeedsConfirm(risky)) confirmTest = true else runTest()
             }) { Text("Test now") }
             if (testing) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             else Text("Runs it for real", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -142,7 +138,7 @@ fun ActionEditor(
     }
     if (confirmTest) AlertDialog(
         onDismissRequest = { confirmTest = false }, title = { Text("Run ${label.ifBlank { "this button" }} now?") },
-        text = { Text("This is a risky button. Test now runs it for real, straight away, without the band's hold or confirm.") },
+        text = { Text("This is a risky button. Test now runs it for real, straight away, without the band's hold.") },
         confirmButton = { TextButton({ confirmTest = false; runTest() }) { Text("Run it") } },
         dismissButton = { TextButton({ confirmTest = false }) { Text("Cancel") } },
     )

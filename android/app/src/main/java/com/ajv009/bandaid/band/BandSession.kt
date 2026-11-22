@@ -1,6 +1,6 @@
 package com.ajv009.bandaid.band
 
-import com.ajv009.bandaid.tree.Safety
+import com.ajv009.bandaid.tree.PressStyle
 import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.trigger.Outcome
 import kotlinx.coroutines.CompletableDeferred
@@ -30,11 +30,12 @@ import java.security.SecureRandom
  */
 class BandSession(
     private val tree: () -> Tree,
-    private val runner: suspend (id: String, version: Int, via: Safety, seq: Int) -> Outcome,
+    private val runner: suspend (id: String, version: Int, via: PressStyle?, seq: Int) -> Outcome,
     private val clock: () -> Long = System::currentTimeMillis,
     private val newKey: () -> String = ::randomKey,
     private val loadKey: () -> String? = { null },
     private val saveKey: (String) -> Unit = {},
+    private val style: () -> PressStyle = { PressStyle.HOLD2 },
 ) {
     private data class Id(val n: Int, val item: String, val v: Int, val k: String)
     private class Cached(val result: BandMessage.Result, val at: Long)
@@ -60,7 +61,8 @@ class BandSession(
                     hellos.addLast(clock())
                     newKey().also(::setKey)
                 }
-                send(if (msg.v == tree().version) BandMessage.Ok(k) else BandMessage.TreeMsg(tree(), k))
+                val st = style()
+                send(if (msg.v == tree().wireVersion(st)) BandMessage.Ok(k) else BandMessage.TreeMsg(tree(), k, st))
             }
             is BandMessage.Press -> press(msg, send)
             else -> Unit
@@ -85,6 +87,7 @@ class BandSession(
     private suspend fun press(p: BandMessage.Press, send: suspend (BandMessage) -> Unit) {
         val id = Id(p.n, p.id, p.v, p.k)
         val current = tree()
+        val st = style()
         var verdict = Verdict.RUN
         var cached: BandMessage.Result? = null
         var waitFor: CompletableDeferred<BandMessage.Result>? = null
@@ -97,7 +100,7 @@ class BandSession(
             when {
                 good && recent[id] != null -> { verdict = Verdict.CACHED; cached = recent[id]!!.result }
                 good && running[id] != null -> { verdict = Verdict.WAIT; waitFor = running[id] }
-                !good || p.v != current.version -> {
+                !good || p.v != current.wireVersion(st) || p.via != st -> {
                     verdict = if (within(refusals, now)) Verdict.REFUSE else Verdict.SLOW
                     if (verdict == Verdict.REFUSE) refusals.addLast(now)
                     freshKey = key ?: newKey().also { setKey(it) }
@@ -110,7 +113,7 @@ class BandSession(
             Verdict.CACHED -> send(cached!!)
             Verdict.WAIT -> { send(BandMessage.Busy(p.n)); send(waitFor!!.await()) }
             Verdict.SLOW -> send(BandMessage.Result(p.n, Outcome.fail(Outcome.SLOW_DOWN)))
-            Verdict.REFUSE -> { send(BandMessage.Result(p.n, Outcome.fail(Outcome.STALE))); send(BandMessage.TreeMsg(current, freshKey)) }
+            Verdict.REFUSE -> { send(BandMessage.Result(p.n, Outcome.fail(Outcome.STALE))); send(BandMessage.TreeMsg(current, freshKey, st)) }
             Verdict.RUN -> run(p, id, mine!!, send)
         }
     }
@@ -119,7 +122,7 @@ class BandSession(
     private suspend fun run(p: BandMessage.Press, id: Id, slot: CompletableDeferred<BandMessage.Result>, send: suspend (BandMessage) -> Unit) {
         try {
             send(BandMessage.Busy(p.n))
-            val result = BandMessage.Result(p.n, runner(p.id, p.v, p.via, p.n))
+            val result = BandMessage.Result(p.n, runner(p.id, kotlin.math.abs(p.v), p.via, p.n))
             synchronized(lock) {
                 recent[id] = Cached(result, clock())
                 while (recent.size > MAX_CACHED) recent.remove(recent.keys.first())
@@ -127,7 +130,7 @@ class BandSession(
             }
             slot.complete(result)
             send(result)
-            if (result.outcome.text == Outcome.STALE) send(BandMessage.TreeMsg(tree(), synchronized(lock) { key ?: "" }))
+            if (result.outcome.text == Outcome.STALE) send(BandMessage.TreeMsg(tree(), synchronized(lock) { key ?: "" }, style()))
         } catch (e: Throwable) {
             synchronized(lock) { running.remove(id) }
             slot.completeExceptionally(e)

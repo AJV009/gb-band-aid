@@ -14,6 +14,12 @@ data class Tree(val version: Int, val root: Folder) {
     /** The folder directly holding [id], or null (for the root and unknown ids). */
     fun parentOf(id: String): Folder? = allFolders(root).firstOrNull { f -> f.children.any { it.id == id } }
 
+    /**
+     * The version the band sees under [style]: [version] for the default hold-twice style, its negative for
+     * hold-once. Changing the style therefore changes what a band holds, so it refreshes at its next hello.
+     */
+    fun wireVersion(style: PressStyle): Int = if (style == PressStyle.HOLD) -version else version
+
     /** Appends [node] to folder [parentId]; unchanged tree when the folder is missing or the id already exists. */
     fun add(parentId: String, node: Node): Tree {
         if (find(parentId) !is Folder || find(node.id) != null) return this

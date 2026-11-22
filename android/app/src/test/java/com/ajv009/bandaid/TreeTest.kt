@@ -4,6 +4,7 @@ import com.ajv009.bandaid.routing.Hook
 import com.ajv009.bandaid.tree.Action
 import com.ajv009.bandaid.tree.Does
 import com.ajv009.bandaid.tree.Folder
+import com.ajv009.bandaid.tree.Label
 import com.ajv009.bandaid.tree.Safety
 import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.tree.TreeJson
@@ -58,7 +59,7 @@ class TreeTest {
     @Test fun displayHasNoSecrets() {
         val text = TreeJson.display(base).toString()
         for (bad in listOf("serverId", "server", "path", "body", "url", "secret-path", "act1")) assertFalse(bad, text.contains(bad))
-        assertTrue(text.contains("\"safety\":\"hold\""))
+        assertTrue(text.contains("\"risky\":true"))
         assertTrue(text.contains("\"layout\":\"rows\""))
     }
 
@@ -134,5 +135,31 @@ class TreeTest {
         assertEquals(ids.size, ids.toSet().size)
         assertEquals("One", t.find("a")?.label)
         assertEquals("root", t.root.id)
+    }
+
+    @Test fun labelRoundTripAndEdits() {
+        val t = base.add("root", Label("l_1", "Garage things"))
+        val back = TreeJson.fromJson(TreeJson.toJson(t))
+        assertEquals(t, back)
+        assertEquals(Label("l_1", "Garage things"), back.find("l_1"))
+        assertEquals("l_1", TreeJson.toJson(t).getJSONObject("root").getJSONArray("children").getJSONObject(2).let { if (it.getString("kind") == "label") it.getString("id") else "" })
+        val moved = t.move("l_1", "f_garage", 0)
+        assertEquals("f_garage", moved.parentOf("l_1")?.id)
+        assertNull(moved.remove("l_1").find("l_1"))
+        assertEquals("Renamed", (t.update(Label("l_1", "Renamed")).find("l_1") as Label).label)
+        assertTrue(t.problems(emptyList()).keys.none { it == "l_1" })
+    }
+
+    @Test fun displayLabelAndRisky() {
+        val t = base.add("root", Label("l_1", "Heading"))
+        val kids = TreeJson.display(t).getJSONObject("root").getJSONArray("children")
+        val label = kids.getJSONObject(2)
+        assertEquals(listOf("id", "label", "kind"), label.keys().asSequence().toList().sorted().let { listOf("id", "label", "kind").filter { k -> k in it } })
+        assertEquals("label", label.getString("kind")); assertEquals("l_1", label.getString("id")); assertEquals("Heading", label.getString("label"))
+        assertEquals(3, label.length())
+        val garageKids = kids.getJSONObject(0).getJSONArray("children")
+        assertTrue(garageKids.getJSONObject(0).getBoolean("risky"))
+        assertFalse(kids.getJSONObject(1).has("risky"))
+        assertFalse(garageKids.getJSONObject(0).has("safety"))
     }
 }

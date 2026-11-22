@@ -4,6 +4,7 @@ import android.content.Context
 import com.ajv009.bandaid.routing.Hook
 import com.ajv009.bandaid.routing.Route
 import com.ajv009.bandaid.routing.Router
+import com.ajv009.bandaid.tree.PressStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -25,6 +26,8 @@ data class SettingsState(
     /** Keyword routes: a dictation starting with a route's keyword goes to that route's webhook. */
     val routesEnabled: Boolean = false,
     val routes: List<Route> = emptyList(),
+    /** How every band button is pressed: hold twice (default) or hold once. */
+    val pressStyle: PressStyle = PressStyle.HOLD2,
 ) {
     fun hook(id: String?): Hook? = hooks.firstOrNull { it.id == id }
 
@@ -78,6 +81,7 @@ class Settings(context: Context) {
             replacements = Replacement.listFromJson(prefs.getString(REPLACEMENTS, "[]") ?: "[]"),
             routesEnabled = prefs.getBoolean(ROUTES_ON, false),
             routes = Route.listFromJson(prefs.getString(ROUTES, "[]") ?: "[]"),
+            pressStyle = PressStyle.of(prefs.getString(PRESS_STYLE, null)) ?: defaults.pressStyle,
         )
     }
 
@@ -101,6 +105,7 @@ class Settings(context: Context) {
             .putString(REPLACEMENTS, Replacement.listToJson(s.replacements))
             .putBoolean(ROUTES_ON, s.routesEnabled)
             .putString(ROUTES, Route.listToJson(s.routes))
+            .putString(PRESS_STYLE, s.pressStyle.wire)
             .remove(LEGACY_ON).remove(LEGACY_URL).remove(LEGACY_TOKEN)
             .apply()
     }
@@ -118,6 +123,7 @@ class Settings(context: Context) {
         const val REPLACEMENTS = "replacements"
         const val ROUTES_ON = "routes_enabled"
         const val ROUTES = "routes"
+        const val PRESS_STYLE = "press_style"
     }
 }
 

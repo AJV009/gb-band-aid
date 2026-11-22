@@ -3,7 +3,7 @@ package com.ajv009.bandaid.trigger
 import com.ajv009.bandaid.routing.Hook
 import com.ajv009.bandaid.tree.Action
 import com.ajv009.bandaid.tree.Does
-import com.ajv009.bandaid.tree.Safety
+import com.ajv009.bandaid.tree.PressStyle
 import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.webhook.Webhook
 import kotlinx.coroutines.Dispatchers
@@ -12,13 +12,14 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Runs a button press. The press must match the tree as it stands ([version]) and the safety the
- * button needs ([via]); otherwise nothing is sent. Never throws: every failure is an [Outcome].
+ * Runs a button press. The press must match the tree as it stands ([version]) and the press style
+ * in force ([via], the band's global style); otherwise nothing is sent. Never throws: every failure is an [Outcome].
  */
 class PressRunner(
     private val tree: () -> Tree,
     private val servers: () -> List<Hook>,
     private val http: Http = UrlHttp,
+    private val style: () -> PressStyle = { PressStyle.HOLD2 },
 ) {
     private val client = TriggerClient(http)
 
@@ -28,12 +29,12 @@ class PressRunner(
      * a sequence number, which must not turn a new press into a silent server-side no-op.
      * An id the tree doesn't have reads as a stale menu.
      */
-    suspend fun press(itemId: String, version: Int, via: Safety): Outcome = withContext(Dispatchers.IO) {
+    suspend fun press(itemId: String, version: Int, via: PressStyle?): Outcome = withContext(Dispatchers.IO) {
         val current = tree()
         if (version != current.version) return@withContext Outcome.fail(Outcome.STALE)
         val found = current.find(itemId) ?: return@withContext Outcome.fail(Outcome.STALE)
         val node = found as? Action ?: return@withContext Outcome.fail(Outcome.NOT_A_BUTTON)
-        if (node.safety != via) return@withContext Outcome.fail(Outcome.STALE)
+        if (via != style()) return@withContext Outcome.fail(Outcome.STALE)
         val does = node.does
         val serverId = when (does) {
             is Does.ServerAction -> does.serverId
@@ -48,12 +49,8 @@ class PressRunner(
         }
     }
 
-    /** A Test-button press from the phone: runs [itemId] with the safety it already has. */
-    suspend fun test(itemId: String): Outcome {
-        val t = tree()
-        val safety = (t.find(itemId) as? Action)?.safety ?: Safety.NONE
-        return press(itemId, t.version, safety)
-    }
+    /** A Test-button press from the phone: runs [itemId] under the current style. */
+    suspend fun test(itemId: String): Outcome = press(itemId, tree().version, style())
 
     private fun webhook(server: Hook, does: Does.Webhook, idem: String): Outcome {
         val url = server.url.trim().trimEnd('/') + does.path

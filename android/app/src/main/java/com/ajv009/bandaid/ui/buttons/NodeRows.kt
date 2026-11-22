@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.DropdownMenu
@@ -46,7 +48,7 @@ import com.ajv009.bandaid.tree.Action
 import com.ajv009.bandaid.tree.Does
 import com.ajv009.bandaid.tree.Folder
 import com.ajv009.bandaid.tree.Node
-import com.ajv009.bandaid.tree.Safety
+import com.ajv009.bandaid.tree.Label
 import kotlin.math.roundToInt
 
 private val ROW_HEIGHT = 64.dp
@@ -112,6 +114,7 @@ private fun NodeRow(node: Node, servers: List<Hook>, problem: String?, actions: 
     Row(
         Modifier.fillMaxWidth().height(ROW_HEIGHT)
             .clickable { if (node is Folder) actions.open(node) else actions.edit(node) }
+            .alpha(if (node is Label) 0.55f else 1f)
             .padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -131,7 +134,7 @@ private fun NodeRow(node: Node, servers: List<Hook>, problem: String?, actions: 
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
             DropdownMenu(menu, { menu = false }) {
-                if (node is Folder) DropdownMenuItem({ Text("Rename or layout") }, { menu = false; actions.edit(node) })
+                if (node !is Action) DropdownMenuItem({ Text(if (node is Label) "Rename" else "Rename or layout") }, { menu = false; actions.edit(node) })
                 DropdownMenuItem({ Text("Move up") }, { menu = false; actions.reorder(node.id, index - 1) }, enabled = index > 0)
                 DropdownMenuItem({ Text("Move down") }, { menu = false; actions.reorder(node.id, index + 1) }, enabled = index < count - 1)
                 DropdownMenuItem({ Text("Move to…") }, { menu = false; actions.move(node) })
@@ -145,6 +148,12 @@ private fun NodeRow(node: Node, servers: List<Hook>, problem: String?, actions: 
 @Composable
 private fun Badge(node: Node) {
     val action = node as? Action
+    if (node is Label) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.TextFields, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+        return
+    }
     val bg = if (action == null) MaterialTheme.colorScheme.secondaryContainer else BandIcons.color(action.color)
     val fg = if (action == null) MaterialTheme.colorScheme.onSecondaryContainer else Color.White
     Box(Modifier.size(36.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
@@ -157,9 +166,9 @@ private fun Badge(node: Node) {
 
 private fun subtitle(node: Node, servers: List<Hook>): String = when (node) {
     is Folder -> if (node.children.size == 1) "1 item" else "${node.children.size} items"
+    is Label -> "Label, not pressable"
     is Action -> {
         val id = when (val d = node.does) { is Does.ServerAction -> d.serverId; is Does.Webhook -> d.serverId }
-        val name = servers.firstOrNull { it.id == id }?.label ?: "No server"
-        name + when (node.safety) { Safety.NONE -> ""; Safety.CONFIRM -> " · confirm"; Safety.HOLD -> " · hold" }
+        servers.firstOrNull { it.id == id }?.label ?: "No server"
     }
 }

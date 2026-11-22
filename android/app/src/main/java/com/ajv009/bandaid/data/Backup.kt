@@ -4,6 +4,8 @@ import com.ajv009.bandaid.bridge.Caller
 import com.ajv009.bandaid.routing.Hook
 import com.ajv009.bandaid.routing.Route
 import com.ajv009.bandaid.tree.Folder
+import com.ajv009.bandaid.tree.Label
+import com.ajv009.bandaid.tree.PressStyle
 import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.tree.TreeJson
 import org.json.JSONArray
@@ -40,6 +42,7 @@ object Backup {
         return JSONObject().put("format", FORMAT)
             .put("servers", JSONArray(Hook.listToJson(st.hooks) { it }))
             .put("voice", voice)
+            .put("pressStyle", st.pressStyle.wire)
             .put("callers", JSONArray(s.callers.map { JSONObject().put("pkg", it.pkg).put("label", it.label).put("cert", it.cert) }))
             .put("tree", TreeJson.toJson(s.tree))
             .put("history", JSONArray(s.history.map { it.toJson() }))
@@ -60,6 +63,7 @@ object Backup {
         o.optJSONArray("servers")?.let { a ->
             settings = settings.copy(hooks = each(a, skipped) { Hook.listFromJson(it) { t -> t } }); replaced += "servers"
         }
+        if (o.has("pressStyle")) settings = settings.copy(pressStyle = PressStyle.of(o.optString("pressStyle")) ?: PressStyle.HOLD2)
         o.optJSONObject("voice")?.let { settings = voice(it, settings, skipped); replaced += "voice" }
         val callers = o.optJSONArray("callers")?.let { replaced += "callers"; callers(it, skipped) } ?: current.callers
         val tree = o.optJSONObject("tree")?.let { replaced += "tree"; TreeJson.fromJson(it) } ?: current.tree
@@ -85,7 +89,7 @@ object Backup {
         return if (ok.skipped > 0) lines + "Unreadable entries skipped: ${ok.skipped}" else lines
     }
 
-    private fun countActions(f: Folder): Int = f.children.sumOf { if (it is Folder) countActions(it) else 1 }
+    private fun countActions(f: Folder): Int = f.children.sumOf { if (it is Folder) countActions(it) else if (it is Label) 0 else 1 }
 
     /** Parses [a] element by element with [parse] (a one-item JSON array in, a list out); bad elements are counted and skipped. */
     private fun <T> each(a: JSONArray, skipped: IntArray, parse: (String) -> List<T>): List<T> = (0 until a.length()).mapNotNull { i ->

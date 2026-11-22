@@ -14,6 +14,8 @@ import com.ajv009.bandaid.routing.Route
 import com.ajv009.bandaid.tree.Action
 import com.ajv009.bandaid.tree.Does
 import com.ajv009.bandaid.tree.Folder
+import com.ajv009.bandaid.tree.Label
+import com.ajv009.bandaid.tree.PressStyle
 import com.ajv009.bandaid.tree.Safety
 import com.ajv009.bandaid.tree.Tree
 import org.json.JSONObject
@@ -125,5 +127,23 @@ class BackupTest {
         val o = JSONObject().put("format", "bandaid-backup/1").put("servers", org.json.JSONArray().put(1))
         val lines = Backup.summary(Backup.import(o.toString(), full) as ImportResult.Ok)
         assertEquals(listOf("Servers: 0", "Unreadable entries skipped: 1"), lines)
+    }
+
+    @Test fun pressStyleRoundTripsAndDefaultsToHold2() {
+        val hold = full.copy(settings = settings.copy(pressStyle = PressStyle.HOLD))
+        val text = Backup.export(hold)
+        assertEquals("hold", JSONObject(text).getString("pressStyle"))
+        assertEquals(PressStyle.HOLD, (Backup.import(text, empty) as ImportResult.Ok).snapshot.settings.pressStyle)
+        val old = JSONObject(Backup.export(full)).also { it.remove("pressStyle") }
+        assertEquals(PressStyle.HOLD2, (Backup.import(old.toString(), empty) as ImportResult.Ok).snapshot.settings.pressStyle)
+        val junk = JSONObject(Backup.export(full)).put("pressStyle", "tap")
+        assertEquals(PressStyle.HOLD2, (Backup.import(junk.toString(), empty) as ImportResult.Ok).snapshot.settings.pressStyle)
+    }
+
+    @Test fun labelsSurviveBackupButAreNotCountedAsButtons() {
+        val t = full.copy(tree = tree.add("root", Label("l_1", "Heading")))
+        val ok = Backup.import(Backup.export(t), empty) as ImportResult.Ok
+        assertEquals(t.tree, ok.snapshot.tree)
+        assertTrue("Buttons: 2" in Backup.summary(ok))
     }
 }

@@ -1,7 +1,6 @@
 package com.ajv009.bandaid
 
 import com.ajv009.bandaid.routing.Hook
-import com.ajv009.bandaid.tree.Safety
 import com.ajv009.bandaid.ui.UiRules
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,9 +17,7 @@ class UiRulesTest {
     }
 
     @Test fun testNowAsksForRiskyHoldOrConfirm() {
-        assertFalse(UiRules.testNeedsConfirm(Safety.NONE, false))
-        assertTrue(UiRules.testNeedsConfirm(Safety.HOLD, false))
-        assertTrue(UiRules.testNeedsConfirm(Safety.CONFIRM, false))
-        assertTrue(UiRules.testNeedsConfirm(Safety.NONE, true))
+        assertFalse(UiRules.testNeedsConfirm(false))
+        assertTrue(UiRules.testNeedsConfirm(true))
     }
 }

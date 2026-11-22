@@ -4,7 +4,7 @@ import com.ajv009.bandaid.band.BandMessage
 import com.ajv009.bandaid.band.BandSession
 import com.ajv009.bandaid.band.ReRegisterWorker
 import com.ajv009.bandaid.tree.Folder
-import com.ajv009.bandaid.tree.Safety
+import com.ajv009.bandaid.tree.PressStyle
 import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.trigger.Outcome
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -21,22 +21,23 @@ import org.junit.Test
 /** Band messages and the session that answers them, with a fake runner, clock and key source. */
 class BandSessionTest {
     private val tree = Tree(5, Folder("root", "Band-Aid"))
-    private var calls = mutableListOf<List<Any>>()
+    private var calls = mutableListOf<List<Any?>>()
     private var now = 0L
     private var keys = 0
     private var gate: CompletableDeferred<Unit>? = null
     private val ok = Outcome(true, "Done", "ok")
-    private val session = BandSession({ tree }, { id, v, via, n -> calls += listOf(id, v, via, n); gate?.await(); ok }, { now }, { "key${keys++}" })
+    private val session = BandSession({ tree }, { id, v, via, n -> calls += listOf(id, v, via, n); gate?.await(); ok }, { now }, { "key${keys++}" }, style = { style })
+    private var style = PressStyle.HOLD2
 
     private fun run(m: BandMessage, verified: Boolean = false) = runBlocking { session.onMessage(m, verified) }
     private fun hello(): String = (run(BandMessage.Hello(5), true).single() as BandMessage.Ok).k
-    private fun press(k: String, n: Int = 7, id: String = "a", v: Int = 5, via: Safety = Safety.NONE) = BandMessage.Press(id, v, n, via, k)
+    private fun press(k: String, n: Int = 7, id: String = "a", v: Int = 5, via: PressStyle? = PressStyle.HOLD2) = BandMessage.Press(id, v, n, via, k)
 
     @Test fun parseAndSerialise() {
         assertEquals(BandMessage.Hello(4), BandMessage.parse("{\"t\":\"hello\",\"v\":4}"))
-        assertEquals(BandMessage.Press("a_x", 5, 9, Safety.HOLD, "kk"), BandMessage.parse("{\"t\":\"press\",\"id\":\"a_x\",\"v\":5,\"n\":9,\"via\":\"hold\",\"k\":\"kk\"}"))
+        assertEquals(BandMessage.Press("a_x", 5, 9, PressStyle.HOLD, "kk"), BandMessage.parse("{\"t\":\"press\",\"id\":\"a_x\",\"v\":5,\"n\":9,\"via\":\"hold\",\"k\":\"kk\"}"))
         assertEquals("", (BandMessage.parse("{\"t\":\"press\",\"id\":\"a\",\"v\":1,\"n\":1}") as BandMessage.Press).k)
-        assertEquals(Safety.CONFIRM, (BandMessage.parse("{\"t\":\"press\",\"id\":\"a\",\"v\":1,\"n\":1,\"via\":\"confirm\"}") as BandMessage.Press).via)
+        assertEquals(null, (BandMessage.parse("{\"t\":\"press\",\"id\":\"a\",\"v\":1,\"n\":1,\"via\":\"confirm\"}") as BandMessage.Press).via)
         assertNull(BandMessage.parse("nonsense"))
         assertNull(BandMessage.parse("{\"t\":\"zzz\"}"))
         assertEquals("{\"t\":\"ok\",\"k\":\"q\"}", BandMessage.Ok("q").toJson())
@@ -45,6 +46,38 @@ class BandSessionTest {
         assertEquals("Garage 🚗 गेट", r.getString("text")); assertEquals(false, r.getBoolean("ok"))
         val t = org.json.JSONObject(BandMessage.TreeMsg(tree, "q").toJson())
         assertEquals("tree", t.getString("t")); assertEquals(5, t.getInt("v")); assertEquals("q", t.getString("k")); assertTrue(t.has("root"))
+    }
+
+    @Test fun treeMessageCarriesPressStyle() {
+        val t = org.json.JSONObject(BandMessage.TreeMsg(tree, "q", PressStyle.HOLD).toJson())
+        assertEquals("hold", t.getString("press")); assertEquals(-5, t.getInt("v"))
+        val d = org.json.JSONObject(BandMessage.TreeMsg(tree, "q").toJson())
+        assertEquals("hold2", d.getString("press")); assertEquals(5, d.getInt("v"))
+    }
+
+    @Test fun viaMismatchRefusedWithFreshTree() {
+        val k = hello()
+        val out = run(press(k, via = PressStyle.HOLD))
+        assertEquals(BandMessage.Result(7, Outcome.fail(Outcome.STALE)), out[0])
+        assertEquals(BandMessage.TreeMsg(tree, k, PressStyle.HOLD2), out[1])
+        assertTrue(calls.isEmpty())
+        assertEquals(1, run(press(k, n = 8, via = null)).count { it is BandMessage.Result && it.outcome.text == Outcome.STALE })
+    }
+
+    @Test fun styleChangeRefreshesTheBand() {
+        val k = hello()
+        style = PressStyle.HOLD
+        // a band still on hold2 says hello with v 5: the phone now offers the tree again, with the new style
+        assertEquals(listOf<BandMessage>(BandMessage.TreeMsg(tree, "key1", PressStyle.HOLD)), run(BandMessage.Hello(5)))
+        // and a press made under the old style is refused and answered with the fresh tree
+        val out = run(press("key1", n = 9))
+        assertEquals(Outcome.STALE, (out[0] as BandMessage.Result).outcome.text)
+        assertEquals(PressStyle.HOLD, (out[1] as BandMessage.TreeMsg).press)
+        assertTrue(calls.isEmpty())
+        // a band that took the new tree (v -5, via hold) presses fine
+        val k2 = (run(BandMessage.Hello(-5)).single() as BandMessage.Ok).k
+        assertEquals(BandMessage.Result(7, ok), run(press(k2, v = -5, via = PressStyle.HOLD)).last())
+        assertEquals(listOf<Any>("a", 5, PressStyle.HOLD, 7), calls.single())
     }
 
     @Test fun helloSameVersionGivesOkWithKey() = assertEquals(listOf<BandMessage>(BandMessage.Ok("key0")), run(BandMessage.Hello(5)))
@@ -76,8 +109,8 @@ class BandSessionTest {
 
     @Test fun pressGivesBusyThenResult() {
         val k = hello()
-        assertEquals(listOf(BandMessage.Busy(7), BandMessage.Result(7, ok)), run(press(k, via = Safety.CONFIRM)))
-        assertEquals(listOf<Any>("a", 5, Safety.CONFIRM, 7), calls.single())
+        assertEquals(listOf(BandMessage.Busy(7), BandMessage.Result(7, ok)), run(press(k, via = PressStyle.HOLD2)))
+        assertEquals(listOf<Any>("a", 5, PressStyle.HOLD2, 7), calls.single())
     }
 
     @Test fun duplicateSeqIgnored() {

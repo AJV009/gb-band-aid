@@ -4,6 +4,8 @@ import com.ajv009.bandaid.routing.Hook
 import com.ajv009.bandaid.tree.Action
 import com.ajv009.bandaid.tree.Does
 import com.ajv009.bandaid.tree.Folder
+import com.ajv009.bandaid.tree.Label
+import com.ajv009.bandaid.tree.PressStyle
 import com.ajv009.bandaid.tree.Safety
 import com.ajv009.bandaid.tree.Tree
 import com.ajv009.bandaid.trigger.Http
@@ -31,8 +33,8 @@ class PressRunnerTest {
     private val plain = Action("a_plain", "Plain", does = Does.ServerAction("s1", "act2"))
     private val tree = Tree(3, Folder("root", "R", children = listOf(ping, hook, plain, Folder("f", "F"))))
 
-    private fun press(f: Fake, id: String, version: Int = 3, via: Safety = Safety.NONE) =
-        runBlocking { PressRunner({ tree }, { listOf(server) }, f).press(id, version, via) }
+    private fun press(f: Fake, id: String, version: Int = 3, via: PressStyle = PressStyle.HOLD2, style: PressStyle = PressStyle.HOLD2) =
+        runBlocking { PressRunner({ tree }, { listOf(server) }, f, style = { style }).press(id, version, via) }
 
     @Test fun staleVersionRefused() {
         val f = Fake { HttpReply(200, "{}") }
@@ -42,7 +44,22 @@ class PressRunnerTest {
 
     @Test fun viaMismatchRefused() {
         val f = Fake { HttpReply(200, "{}") }
-        assertEquals("Menu changed, try again", press(f, "a_ping", via = Safety.NONE).text)
+        assertEquals("Menu changed, try again", press(f, "a_ping", via = PressStyle.HOLD).text)
+        assertEquals("Menu changed, try again", press(f, "a_plain", via = PressStyle.HOLD2, style = PressStyle.HOLD).text)
+        assertTrue(f.calls.isEmpty())
+    }
+
+    @Test fun matchingViaRunsWhateverTheItemSafety() {
+        val f = Fake { HttpReply(200, "{\"ok\":true,\"text\":\"Done\"}") }
+        assertTrue(press(f, "a_ping").ok)
+        assertTrue(press(f, "a_plain", via = PressStyle.HOLD, style = PressStyle.HOLD).ok)
+    }
+
+    @Test fun labelIsNotAButton() {
+        val f = Fake { HttpReply(200, "{}") }
+        val t = Tree(3, Folder("root", "R", children = listOf(Label("l_x", "Garage"), plain)))
+        val o = runBlocking { PressRunner({ t }, { listOf(server) }, f).press("l_x", 3, PressStyle.HOLD2) }
+        assertEquals("Not a button", o.text)
         assertTrue(f.calls.isEmpty())
     }
 
@@ -65,7 +82,7 @@ class PressRunnerTest {
 
     @Test fun serverActionOkShowsServerText() {
         val f = Fake { HttpReply(200, "{\"ok\":true,\"title\":\"Gate\",\"text\":\"Opened\"}") }
-        val o = press(f, "a_ping", via = Safety.HOLD)
+        val o = press(f, "a_ping")
         assertTrue(o.ok); assertEquals("Opened", o.text); assertEquals("Gate", o.title)
         assertEquals("http://h:1/trigger", f.calls[0][1]); assertEquals("{\"id\":\"act1\"}", f.calls[0][4])
     }
@@ -114,19 +131,19 @@ class PressRunnerTest {
         val noPath = Action("a_np", "NP", does = Does.Webhook("s1", "POST", "/y", "", null))
         val t = Tree(3, Folder("root", "R", children = listOf(noPath)))
         val f = Fake { HttpReply(200, "plain words", "text/plain") }
-        val o = runBlocking { PressRunner({ t }, { listOf(server) }, f).press("a_np", 3, Safety.NONE) }
+        val o = runBlocking { PressRunner({ t }, { listOf(server) }, f).press("a_np", 3, PressStyle.HOLD2) }
         assertEquals("plain words", o.text)
     }
 
     @Test fun missingServerNamed() {
-        val o = runBlocking { PressRunner({ tree }, { emptyList() }, Fake { HttpReply(200, "{}") }).press("a_plain", 3, Safety.NONE) }
+        val o = runBlocking { PressRunner({ tree }, { emptyList() }, Fake { HttpReply(200, "{}") }).press("a_plain", 3, PressStyle.HOLD2) }
         assertEquals("Server removed", o.text)
     }
 
     @Test fun serverActionOnWebhookHookRefused() {
         val f = Fake { HttpReply(200, "{}") }
         val wh = server.copy(kind = Hook.Kind.WEBHOOK)
-        val o = runBlocking { PressRunner({ tree }, { listOf(wh) }, f).press("a_plain", 3, Safety.NONE) }
+        val o = runBlocking { PressRunner({ tree }, { listOf(wh) }, f).press("a_plain", 3, PressStyle.HOLD2) }
         assertEquals("Not a trigger server", o.text)
         assertTrue(f.calls.isEmpty())
     }

@@ -46,16 +46,16 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val label: String, val title: String, val icon: ImageVector) {
+    LOG("Log", "Log", Icons.Filled.History),
     BUTTONS("Buttons", "Band buttons", Icons.Filled.TouchApp),
     VOICE("Voice", "Voice", Icons.Filled.GraphicEq),
-    LOG("Log", "Log", Icons.Filled.History),
     SETUP("Setup", "Setup", Icons.Filled.Settings),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Home() {
-    var tab by rememberSaveable { mutableStateOf(Tab.BUTTONS) }
+    var tab by rememberSaveable { mutableStateOf(Tab.LOG) }
     var voicePart by rememberSaveable { mutableStateOf(VoicePart.SPEECH) }
     var webhookPage by rememberSaveable { mutableStateOf(WebhookPage.MAIN) }
     val inSubPage = tab == Tab.VOICE && webhookPage != WebhookPage.MAIN

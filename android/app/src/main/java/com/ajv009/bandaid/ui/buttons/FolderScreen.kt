@@ -36,6 +36,7 @@ import com.ajv009.bandaid.App
 import com.ajv009.bandaid.tree.Action
 import com.ajv009.bandaid.tree.Does
 import com.ajv009.bandaid.tree.Folder
+import com.ajv009.bandaid.tree.Label
 import com.ajv009.bandaid.tree.Layout
 import com.ajv009.bandaid.tree.Node
 import com.ajv009.bandaid.tree.Tree
@@ -55,6 +56,7 @@ fun ButtonsScreen() {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingIsNew by rememberSaveable { mutableStateOf(false) }
     var folderDialog by rememberSaveable { mutableStateOf<String?>(null) } // "new", or the id being edited
+    var labelDialog by rememberSaveable { mutableStateOf<String?>(null) } // "new", or the id being edited
     var moveId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -91,15 +93,17 @@ fun ButtonsScreen() {
                 open = { folderId = it.id },
                 move = { moveId = it.id },
                 delete = { deleteId = it.id },
-                edit = { n -> if (n is Folder) folderDialog = n.id else { editingIsNew = false; editingId = n.id } },
+                edit = { n -> if (n is Folder) folderDialog = n.id else if (n is Label) labelDialog = n.id else { editingIsNew = false; editingId = n.id } },
                 reorder = { id, to -> app.trees.update { it.move(id, folder.id, to) } },
             ))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton({ folderDialog = "new" }) { Icon(Icons.Filled.CreateNewFolder, null); Text("  Folder") }
+            OutlinedButton({ labelDialog = "new" }) { Text("Label") }
             Button({ editingIsNew = true; editingId = Tree.newId() }) { Icon(Icons.Filled.Add, null); Text("  Button") }
         }
         if (settings.hooks.isEmpty()) Hint("A button needs a server. Add one under Setup.")
+        PressStyleCard(settings.pressStyle) { st -> app.settings.update { it.copy(pressStyle = st) } }
         Text("On the band", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 4.dp, top = 12.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BandPreview(folder) }
@@ -113,6 +117,15 @@ fun ButtonsScreen() {
                 else app.trees.update { it.update(existing.copy(label = name, layout = layout)) }
                 folderDialog = null
             }, onDismiss = { folderDialog = null })
+    }
+    labelDialog?.let { key ->
+        val existing = if (key == "new") null else tree.find(key) as? Label
+        LabelDialog(key, existing?.label ?: "", isNew = existing == null,
+            onSave = { text ->
+                if (existing == null) app.trees.update { it.add(folder.id, Label(Tree.newId(), text)) }
+                else app.trees.update { it.update(existing.copy(label = text)) }
+                labelDialog = null
+            }, onDismiss = { labelDialog = null })
     }
     moveId?.let { id -> tree.find(id)?.let { node ->
         MovePicker(tree, node, onPick = { dest -> app.trees.update { it.move(id, dest, Int.MAX_VALUE) }; moveId = null }, onDismiss = { moveId = null })

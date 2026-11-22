@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ajv009.bandaid.routing.Hook
-import com.ajv009.bandaid.tree.Safety
 
 private val COLOR_NAMES = mapOf<String?, String>(null to "Default colour", "#0061FE" to "Blue", "#21C96D" to "Green",
     "#7A4DFF" to "Purple", "#F9BF39" to "Amber", "#FE394E" to "Red")
@@ -96,23 +95,6 @@ fun AppearancePicker(color: String?, icon: String?, onColor: (String?) -> Unit, 
                 ) {
                     if (name == null) Text("None", style = MaterialTheme.typography.labelSmall)
                     else Icon(BandIcons.all.getValue(name), null, tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-                }
-            }
-        }
-    }
-}
-
-/** Tap / Confirm / Hold; the warning (when a risky server action is set below hold) is the caller's job. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SafetyPicker(safety: Safety, onSelect: (Safety) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("How to press it on the band", style = MaterialTheme.typography.labelLarge)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            Safety.entries.forEachIndexed { i, s ->
-                SegmentedButton(safety == s, { onSelect(s) }, SegmentedButtonDefaults.itemShape(i, Safety.entries.size),
-                    icon = { if (safety == s) Icon(Icons.Filled.Check, null) }) {
-                    Text(when (s) { Safety.NONE -> "Tap"; Safety.CONFIRM -> "Confirm"; Safety.HOLD -> "Hold" })
                 }
             }
         }

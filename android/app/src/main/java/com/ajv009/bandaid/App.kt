@@ -44,7 +44,7 @@ class App : Application() {
         pipeline = Pipeline(this, settings, history)
         trees = TreeStore(this)
         gb = AndroidGb.link(this, callers)
-        val runner = PressRunner({ trees.current }, { settings.current.hooks })
+        val runner = PressRunner({ trees.current }, { settings.current.hooks }, style = { settings.current.pressStyle })
         bandActivity = BandActivity(this)
         val pressLog = PressLog({ trees.current }, history::add)
         val keyPrefs = getSharedPreferences("band", Context.MODE_PRIVATE)
@@ -52,7 +52,8 @@ class App : Application() {
             val started = System.currentTimeMillis()
             runner.press(id, v, via).also { pressLog.record(id, it, System.currentTimeMillis() - started) }
         },
-            loadKey = { keyPrefs.getString("pressKey", null) }, saveKey = { keyPrefs.edit().putString("pressKey", it).apply() })
+            loadKey = { keyPrefs.getString("pressKey", null) }, saveKey = { keyPrefs.edit().putString("pressKey", it).apply() },
+            style = { settings.current.pressStyle })
         Thread { gb.register() }.start()
         ReRegisterWorker.schedule(this)
         getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(

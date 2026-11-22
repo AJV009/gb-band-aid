@@ -24,7 +24,10 @@ object TreeJson {
         return Tree(json.optInt("version", 1), root)
     }
 
-    /** The band's view: id, label, kind, layout, colour, icon, safety. No server ids, paths, bodies or URLs. */
+    /**
+     * The band's view: id, label, kind, layout, colour, icon, and `risky` (only when true). Labels carry just
+     * id, label and kind. No server ids, paths, bodies or URLs.
+     */
     fun display(tree: Tree): JSONObject = JSONObject().put("version", tree.version).put("root", shown(tree.root))
 
     private fun shown(n: Node): JSONObject {
@@ -33,10 +36,12 @@ object TreeJson {
             is Folder -> o.put("kind", "folder").put("layout", n.layout.name.lowercase())
                 .put("children", JSONArray(n.children.map(::shown)))
             is Action -> {
-                o.put("kind", "action").put("safety", n.safety.name.lowercase())
+                o.put("kind", "action")
                 n.color?.let { o.put("color", it) }
                 n.icon?.let { o.put("icon", it) }
+                if ((n.does as? Does.ServerAction)?.risky == true) o.put("risky", true)
             }
+            is Label -> o.put("kind", "label")
         }
         return o
     }
@@ -52,6 +57,7 @@ object TreeJson {
                 n.icon?.let { o.put("icon", it) }
                 o.put("do", does(n.does))
             }
+            is Label -> o.put("kind", "label")
         }
         return o
     }
@@ -72,6 +78,7 @@ object TreeJson {
             return Folder(id, label, enumOr(o.optString("layout"), Layout.ROWS),
                 (0 until kids.length()).map { i -> kids.optJSONObject(i)?.let { read(it, seen) } ?: unreadable() })
         }
+        if (o.optString("kind") == "label") return Label(id, label)
         return Action(id, label, text(o, "color"), text(o, "icon"),
             enumOr(o.optString("safety"), Safety.NONE), readDoes(o.optJSONObject("do")))
     }
