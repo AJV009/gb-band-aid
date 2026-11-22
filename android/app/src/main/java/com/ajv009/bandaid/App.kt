@@ -41,7 +41,9 @@ class App : Application() {
         trees = TreeStore(this)
         gb = AndroidGb.link(this, callers)
         val runner = PressRunner({ trees.current }, { settings.current.hooks })
-        session = BandSession({ trees.current }, runner::press)
+        val keyPrefs = getSharedPreferences("band", Context.MODE_PRIVATE)
+        session = BandSession({ trees.current }, runner::press,
+            loadKey = { keyPrefs.getString("pressKey", null) }, saveKey = { keyPrefs.edit().putString("pressKey", it).apply() })
         Thread { gb.register() }.start()
         ReRegisterWorker.schedule(this)
         getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(

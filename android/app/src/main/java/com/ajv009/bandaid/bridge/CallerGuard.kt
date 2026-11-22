@@ -22,21 +22,22 @@ class CallerGuard(private val context: Context) {
     private val prefs = context.getSharedPreferences("callers", Context.MODE_PRIVATE)
     private val allowedFlow = MutableStateFlow(read(ALLOWED))
     private val pendingFlow = MutableStateFlow(read(PENDING))
-    private val verdicts = HashMap<Int, Boolean>()
+    private val verdicts = HashMap<String, Boolean>()
 
     val allowed: StateFlow<List<Caller>> = allowedFlow
     val pending: StateFlow<List<Caller>> = pendingFlow
 
-    /** Called for every message, so the answer is cached per uid until the lists change. */
+    /** Called for every message, so the answer is cached until the lists change or the uid's packages (or their update times) change, which covers a uid reused after an uninstall. */
     @Synchronized
     fun isAllowed(uid: Int): Boolean {
-        verdicts[uid]?.let { return it }
+        val vkey = verdictKey(uid, currentPackages(uid))
+        verdicts[vkey]?.let { return it }
         val callers = identify(uid)
         val ok = callers.any { c -> allowedFlow.value.any { it.matches(c) } }
         if (!ok) callers.filter { c -> pendingFlow.value.none { it.matches(c) } }
             .takeIf { it.isNotEmpty() }
             ?.let { save(PENDING, pendingFlow.value + it) }
-        verdicts[uid] = ok
+        verdicts[vkey] = ok
         return ok
     }
 
@@ -61,6 +62,13 @@ class CallerGuard(private val context: Context) {
 
     @Synchronized
     fun revoke(caller: Caller) = save(ALLOWED, allowedFlow.value.filterNot { it.matches(caller) })
+
+    private fun currentPackages(uid: Int): List<Pair<String, Long>> {
+        val pm = context.packageManager
+        return pm.getPackagesForUid(uid).orEmpty().map { pkg ->
+            pkg to (runCatching { pm.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(-1L))
+        }
+    }
 
     private fun identify(uid: Int): List<Caller> {
         val pm = context.packageManager
@@ -94,6 +102,10 @@ class CallerGuard(private val context: Context) {
     companion object {
         private const val ALLOWED = "allowed"
         private const val PENDING = "pending"
+
+        /** Cache key for a uid and its packages with their last update times. */
+        fun verdictKey(uid: Int, packages: List<Pair<String, Long>>): String =
+            "$uid|" + packages.sortedBy { it.first }.joinToString(",") { "${it.first}:${it.second}" }
 
         fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(":") { "%02X".format(it) }

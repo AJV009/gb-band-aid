@@ -147,6 +147,23 @@ class BandSessionTest {
         assertEquals(BandMessage.Result(7, ok), out.last())
     }
 
+    @Test fun helloIsRateLimited() {
+        for (i in 1..5) assertEquals(1, run(BandMessage.Hello(2), true).size)
+        assertTrue(run(BandMessage.Hello(2), true).isEmpty())
+        now += 11_000L
+        assertEquals(1, run(BandMessage.Hello(2), true).size)
+    }
+
+    @Test fun pressKeySurvivesRestart() {
+        var saved: String? = null
+        val first = BandSession({ tree }, { _, _, _, _ -> ok }, { now }, { "kk" }, { saved }, { saved = it })
+        runBlocking { first.onMessage(BandMessage.Hello(5), true) }
+        assertEquals("kk", saved)
+        val second = BandSession({ tree }, { _, _, _, _ -> ok }, { now }, { "other" }, { saved }, { saved = it })
+        assertEquals(listOf(BandMessage.Busy(7), BandMessage.Result(7, ok)), runBlocking { second.onMessage(press("kk")) })
+        assertEquals(listOf<BandMessage>(BandMessage.Ok("kk")), runBlocking { second.onMessage(BandMessage.Hello(5), false) })
+    }
+
     @Test fun reRegisterOnSchedule() {
         assertEquals(15L, ReRegisterWorker.INTERVAL_MINUTES)
         assertEquals(ExistingPeriodicWorkPolicy.KEEP, ReRegisterWorker.POLICY)

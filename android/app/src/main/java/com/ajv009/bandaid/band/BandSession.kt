@@ -19,6 +19,9 @@ import java.security.SecureRandom
  * have their own limit (beyond it a refusal gets a short "Slow down" and no tree), so forged traffic can't
  * make the phone broadcast endlessly.
  *
+ * Hellos are limited the same way (beyond 5 per 10 seconds they get no reply). The key is persisted through
+ * [saveKey] / [loadKey] (private app storage) so a process restart doesn't refuse the band's next press.
+ *
  * Resends: results are remembered for 5 minutes by (seq, item, version, key), and a resend that arrives while
  * the first press still runs waits for it, so a lost reply never runs a button twice.
  */
@@ -27,13 +30,16 @@ class BandSession(
     private val runner: suspend (id: String, version: Int, via: Safety, seq: Int) -> Outcome,
     private val clock: () -> Long = System::currentTimeMillis,
     private val newKey: () -> String = ::randomKey,
+    private val loadKey: () -> String? = { null },
+    private val saveKey: (String) -> Unit = {},
 ) {
     private data class Id(val n: Int, val item: String, val v: Int, val k: String)
     private class Cached(val result: BandMessage.Result, val at: Long)
     private enum class Verdict { REFUSE, SLOW, CACHED, WAIT, RUN }
 
     private val lock = Any()
-    private var key: String? = null
+    private var key: String? = loadKey()
+    private val hellos = ArrayDeque<Long>()
     private val recent = LinkedHashMap<Id, Cached>()
     private val running = HashMap<Id, CompletableDeferred<BandMessage.Result>>()
     private val starts = ArrayDeque<Long>()
@@ -44,7 +50,9 @@ class BandSession(
         when (msg) {
             is BandMessage.Hello -> {
                 val k = synchronized(lock) {
-                    if (verified || key == null) key = newKey()
+                    if (!within(hellos, clock())) return@handle
+                    hellos.addLast(clock())
+                    if (verified || key == null) setKey(newKey())
                     key!!
                 }
                 send(if (msg.v == tree().version) BandMessage.Ok(k) else BandMessage.TreeMsg(tree(), k))
@@ -60,6 +68,9 @@ class BandSession(
         handle(msg, verified) { out += it }
         return out
     }
+
+    /** Must be called with [lock] held; the key is also kept in private storage so a restart doesn't lose it. */
+    private fun setKey(k: String) { key = k; saveKey(k) }
 
     private fun within(q: ArrayDeque<Long>, now: Long): Boolean {
         while (q.isNotEmpty() && now - q.first() > WINDOW_MS) q.removeFirst()
@@ -84,7 +95,7 @@ class BandSession(
                 !good || p.v != current.version -> {
                     verdict = if (within(refusals, now)) Verdict.REFUSE else Verdict.SLOW
                     if (verdict == Verdict.REFUSE) refusals.addLast(now)
-                    freshKey = key ?: newKey().also { key = it }
+                    freshKey = key ?: newKey().also { setKey(it) }
                 }
                 !within(starts, now) -> verdict = Verdict.SLOW
                 else -> { starts.addLast(now); mine = CompletableDeferred<BandMessage.Result>().also { running[id] = it } }
