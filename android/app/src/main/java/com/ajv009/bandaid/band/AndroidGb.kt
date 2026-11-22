@@ -6,10 +6,10 @@ import com.ajv009.bandaid.bridge.CallerGuard
 
 /** Android wiring for [GbLink]: stored address, installed-package lookup and the real broadcast. */
 object AndroidGb {
-    /** Gadgetbridge builds seen in the wild; also declared in the manifest so Android 11+ lets us see them. */
+    /** Gadgetbridge builds seen in the wild; other builds are found by prefix; the manifest queries launchable apps so Android 11+ lets us see them. */
     private val KNOWN = listOf(
         "nodomain.freeyourgadget.gadgetbridge", "nodomain.freeyourgadget.gadgetbridge.nightly",
-        "nodomain.freeyourgadget.gadgetbridge.nightly_nopebble",
+        "nodomain.freeyourgadget.gadgetbridge.nightly_nopebble"
     )
 
     /** A [GbLink] that stores the band address in SharedPreferences and broadcasts through [context]. */

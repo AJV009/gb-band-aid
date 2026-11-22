@@ -5,7 +5,7 @@
 
 In the phone app, add a server with URL http://<this machine's LAN address>:8080 and the same secret.
 """
-import json, os, time
+import hmac, json, os, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROTOCOL = "bandaid-trigger/1"
@@ -15,7 +15,7 @@ ACTIONS = [
     {"id": "lights-on", "label": "Lights on", "risky": False},
 ]
 LAST = {}  # action id -> time of its last run
-SEEN = {}  # Idempotency-Key -> (status, reply) already given
+SEEN = {}  # Idempotency-Key -> (status, reply) already given; LAST and SEEN grow without bound (example only)
 
 
 def run(action_id):
@@ -36,7 +36,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def allowed(self):
-        if self.headers.get("Authorization", "") == "Bearer " + os.environ["BANDAID_SECRET"]:
+        given = self.headers.get("Authorization", "").encode()
+        if hmac.compare_digest(given, ("Bearer " + os.environ["BANDAID_SECRET"]).encode()):
             return True
         self.reply(401, {"ok": False, "text": "Wrong secret"})
         return False
