@@ -82,4 +82,55 @@ class PressRunnerTest {
         assertEquals("hello", press(f, "a_hook").text)
         assertEquals("http://h:1/x", f.calls[0][1]); assertEquals("{\"a\":1}", f.calls[0][4])
     }
+
+    private fun hookPress(f: Fake) = press(f, "a_hook")
+
+    @Test fun unexpectedExceptionsBecomeNamedOutcomes() {
+        val secret = "tok-SECRET-123"
+        val bad = Fake { throw IllegalArgumentException("Unexpected char in header: Bearer $secret") }
+        val o = press(bad, "a_plain")
+        assertEquals("Server address or secret is invalid", o.text)
+        assertTrue(!o.text.contains(secret) && !o.title.contains(secret))
+        assertEquals("Server address or secret is invalid", hookPress(bad).text)
+        assertEquals("Server didn't answer", press(Fake { throw RuntimeException("boom $secret") }, "a_plain").text)
+        assertEquals("Server address or secret is invalid", hookPress(Fake { throw ClassCastException() }).text)
+    }
+
+    @Test fun webhookFailureBranches() {
+        assertEquals("Server didn't answer", hookPress(Fake { throw IOException("t") }).text)
+        assertEquals("Wrong secret", hookPress(Fake { HttpReply(401, "") }).text)
+        assertEquals("Server refused (404)", hookPress(Fake { HttpReply(404, "") }).text)
+    }
+
+    @Test fun webhookWithoutReplyPathUsesParseReply() {
+        val noPath = Action("a_np", "NP", does = Does.Webhook("s1", "POST", "/y", "", null))
+        val t = Tree(3, Folder("root", "R", children = listOf(noPath)))
+        val f = Fake { HttpReply(200, "plain words", "text/plain") }
+        val o = runBlocking { PressRunner({ t }, { listOf(server) }, f).press("a_np", 3, Safety.NONE, 1) }
+        assertEquals("plain words", o.text)
+    }
+
+    @Test fun missingServerNamed() {
+        val o = runBlocking { PressRunner({ tree }, { emptyList() }, Fake { HttpReply(200, "{}") }).press("a_plain", 3, Safety.NONE, 1) }
+        assertEquals("Server removed", o.text)
+    }
+
+    @Test fun serverActionOnWebhookHookRefused() {
+        val f = Fake { HttpReply(200, "{}") }
+        val wh = server.copy(kind = Hook.Kind.WEBHOOK)
+        val o = runBlocking { PressRunner({ tree }, { listOf(wh) }, f).press("a_plain", 3, Safety.NONE, 1) }
+        assertEquals("Not a trigger server", o.text)
+        assertTrue(f.calls.isEmpty())
+    }
+
+    @Test fun okFalseWithoutTextSaysRefused() {
+        assertEquals("Server refused", press(Fake { HttpReply(200, "{\"ok\":false}") }, "a_plain").text)
+    }
+
+    @Test fun testPressesUseDifferentKeys() {
+        val f = Fake { HttpReply(200, "{\"ok\":true,\"text\":\"k\"}") }
+        val r = PressRunner({ tree }, { listOf(server) }, f)
+        runBlocking { r.test("a_plain"); r.test("a_plain") }
+        assertTrue(f.calls[0][3] != f.calls[1][3])
+    }
 }

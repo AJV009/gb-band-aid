@@ -13,6 +13,20 @@ interface Http {
     fun request(method: String, url: String, token: String, idem: String?, body: String?, timeoutMs: Int): HttpReply
 }
 
+private const val MAX_BODY = 64 * 1024
+
+/** Reads at most 64 KB of [input] as UTF-8; a longer answer is cut. */
+private fun readCapped(input: java.io.InputStream): String {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (out.size() < MAX_BODY) {
+        val n = input.read(buf, 0, minOf(buf.size, MAX_BODY - out.size()))
+        if (n < 0) break
+        out.write(buf, 0, n)
+    }
+    return out.toString("UTF-8")
+}
+
 /** The real [Http], over HttpURLConnection like the dictation webhook. */
 object UrlHttp : Http {
     override fun request(method: String, url: String, token: String, idem: String?, body: String?, timeoutMs: Int): HttpReply {
@@ -31,7 +45,7 @@ object UrlHttp : Http {
             }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            val text = stream?.use { readCapped(it) } ?: ""
             return HttpReply(code, text, conn.contentType)
         } finally {
             conn.disconnect()
