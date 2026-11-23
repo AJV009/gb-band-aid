@@ -13,10 +13,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -25,7 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,20 +35,15 @@ import com.ajv009.bandaid.ui.Hint
 
 /** Search and page through the free Band 7 faces of Zepp Explorer; tapping one opens its detail. */
 @Composable
-fun BrowseScreen(hub: FacesHub, model: BrowseModel, onOpen: (ZeppFace) -> Unit, onBack: () -> Unit) {
+fun BrowseScreen(hub: FacesHub, model: BrowseModel, onOpen: (ZeppFace) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf(state.query) }
+    var query by rememberSaveable { mutableStateOf(state.query) }
+    val hubMessage by hub.message.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.ensureLoaded() }
     LazyVerticalGrid(
         GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(span = { GridItemSpan(2) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                Text("Browse faces", style = MaterialTheme.typography.titleMedium)
-            }
-        }
         item(span = { GridItemSpan(2) }) {
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search faces") },
@@ -60,7 +51,8 @@ fun BrowseScreen(hub: FacesHub, model: BrowseModel, onOpen: (ZeppFace) -> Unit, 
                 keyboardActions = KeyboardActions(onSearch = { model.load(query, 1) }),
             )
         }
-        state.error?.let { e -> item(span = { GridItemSpan(2) }) { Hint(e) } }
+        hubMessage?.let { m -> item(span = { GridItemSpan(2) }) { Hint(m) } }
+        state.error?.let { e -> if (e != hubMessage) item(span = { GridItemSpan(2) }) { Hint(e) } }
         if (state.loading) item(span = { GridItemSpan(2) }) { Hint("Loading...") }
         else if (state.items.isEmpty() && state.error == null) item(span = { GridItemSpan(2) }) { Hint("No faces found.") }
         items(state.items, key = { "${it.targetId}:${it.appId}:${it.deviceSource}" }) { f ->

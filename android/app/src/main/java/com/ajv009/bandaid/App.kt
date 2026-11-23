@@ -12,6 +12,7 @@ import com.ajv009.bandaid.band.ReRegisterWorker
 import com.ajv009.bandaid.bridge.CallerGuard
 import com.ajv009.bandaid.data.HistoryStore
 import com.ajv009.bandaid.data.Settings
+import com.ajv009.bandaid.faces.BrowseModel
 import com.ajv009.bandaid.faces.FaceCache
 import com.ajv009.bandaid.faces.FacesHub
 import com.ajv009.bandaid.faces.GbFaces
@@ -47,6 +48,8 @@ class App : Application() {
         private set
     lateinit var zepp: ZeppClient
         private set
+    lateinit var browse: BrowseModel
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -67,7 +70,9 @@ class App : Application() {
             loadKey = { keyPrefs.getString("pressKey", null) }, saveKey = { keyPrefs.edit().putString("pressKey", it).apply() },
             style = { settings.current.pressStyle })
         zepp = ZeppClient(UrlZeppNet)
-        faces = FacesHub(GbFaces(this, gb), zepp, FaceCache(filesDir.resolve("faces")), CoroutineScope(SupervisorJob() + Dispatchers.IO))
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        browse = BrowseModel(zepp, appScope)
+        faces = FacesHub(GbFaces(gb, GbFaces.broadcaster(this)), zepp, FaceCache(filesDir.resolve("faces"), cacheDir.resolve("faces-browse")), appScope)
         Thread { gb.register() }.start()
         ReRegisterWorker.schedule(this)
         getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(

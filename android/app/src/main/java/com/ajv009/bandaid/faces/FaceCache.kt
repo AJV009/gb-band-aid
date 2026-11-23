@@ -3,10 +3,15 @@ package com.ajv009.bandaid.faces
 import java.io.File
 import org.json.JSONObject
 
-/** On-disk cache of store lookups and preview PNGs; a face id never changes its look, so entries never expire. */
-class FaceCache(private val dir: File) {
+/**
+ * On-disk cache of store lookups and preview PNGs. Faces on the band keep their lookup and preview in [dir] (a face id never
+ * changes its look); previews only seen while browsing live in [browseDir] (the system may clear it). Ids the store does not
+ * know and previews that failed are remembered too, for [NOT_FOUND_TTL] and [PREVIEW_RETRY], so they are not asked again.
+ */
+class FaceCache(private val dir: File, private val browseDir: File = File(dir, "browse"), private val clock: () -> Long = System::currentTimeMillis) {
     private val lookups get() = File(dir, "lookup").apply { mkdirs() }
     private val previews get() = File(dir, "preview").apply { mkdirs() }
+    private val browse get() = File(browseDir, "preview").apply { mkdirs() }
 
     /** The cached lookup for band id [id], or null. */
     fun lookup(id: Int): ZeppFace? =
@@ -16,21 +21,47 @@ class FaceCache(private val dir: File) {
     fun putLookup(id: Int, face: ZeppFace) {
         val o = JSONObject().put("id", face.targetId).put("appId", face.appId).put("builtinId", face.builtinId)
             .put("releaseId", face.releaseId).put("name", face.name).put("version", face.version)
-            .put("deviceSource", face.deviceSource)
+            .put("deviceSource", face.deviceSource).put("iconUrl", face.iconUrl)
             .put("publisher", JSONObject().put("name", face.publisher))
             .put("category", JSONObject().put("name", face.category))
         write(File(lookups, "$id.json"), o.toString().toByteArray())
     }
 
-    /** The cached preview file of release [releaseId], or null. */
-    fun preview(releaseId: Int): File? = File(previews, "$releaseId.png").takeIf { it.length() > 0 }
+    /** True while the store is known not to have band id [id] (asked less than [NOT_FOUND_TTL] ago). */
+    fun isNotFound(id: Int): Boolean = recent(File(lookups, "$id.none"), NOT_FOUND_TTL)
 
-    /** Stores the preview PNG [bytes] of release [releaseId] and returns its file. */
-    fun putPreview(releaseId: Int, bytes: ByteArray): File = File(previews, "$releaseId.png").also { write(it, bytes) }
+    /** Remembers that the store has no face for band id [id]. */
+    fun putNotFound(id: Int) = stamp(File(lookups, "$id.none"))
+
+    /** True while a preview download of [releaseId] failed less than [PREVIEW_RETRY] ago. */
+    fun previewFailed(releaseId: Int): Boolean = recent(File(previews, "$releaseId.fail"), PREVIEW_RETRY)
+
+    /** Remembers a failed preview download of [releaseId]. */
+    fun putPreviewFailed(releaseId: Int) = stamp(File(previews, "$releaseId.fail"))
+
+    /** The cached preview file of release [releaseId] (band or browse), or null. */
+    fun preview(releaseId: Int): File? =
+        listOf(File(previews, "$releaseId.png"), File(browse, "$releaseId.png")).firstOrNull { it.length() > 0 }
+
+    /** Stores the preview PNG [bytes] of release [releaseId]; [forBand] keeps it in the app's files, else in the cache folder. */
+    fun putPreview(releaseId: Int, bytes: ByteArray, forBand: Boolean): File =
+        File(if (forBand) previews else browse, "$releaseId.png").also { write(it, bytes) }
+
+    private fun recent(f: File, ttl: Long): Boolean {
+        val at = runCatching { f.readText().trim().toLong() }.getOrNull() ?: return false
+        return clock() - at < ttl
+    }
+
+    private fun stamp(f: File) = write(f, clock().toString().toByteArray())
 
     private fun write(file: File, bytes: ByteArray) {
         val tmp = File(file.path + ".tmp")
         tmp.writeBytes(bytes)
         if (!tmp.renameTo(file)) { file.writeBytes(bytes); tmp.delete() }
+    }
+
+    companion object {
+        const val NOT_FOUND_TTL = 7L * 24 * 3_600_000
+        const val PREVIEW_RETRY = 3_600_000L
     }
 }

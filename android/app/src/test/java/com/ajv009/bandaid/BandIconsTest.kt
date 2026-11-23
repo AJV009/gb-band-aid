@@ -30,10 +30,23 @@ class BandIconsTest {
         assertEquals(jsonIcons(false), bandList("UI_ICONS"))
     }
 
-    @Test fun everyIconHasAllBandPictures() {
-        for (id in jsonIcons(true) + jsonIcons(false)) for (size in listOf(24, 48, 64)) {
-            assertTrue("$id $size", File(band, "assets/band7/i_${id}_$size.png").isFile)
-        }
+    /** Sizes per icon from band/lib/icons.js (SPECIAL_SIZES overrides DEFAULT_SIZES): only the sizes the band draws are shipped. */
+    private fun expectedFiles(): Set<String> {
+        val src = File(band, "lib/icons.js").readText()
+        fun nums(text: String) = Regex("\\d+").findAll(text).map { it.value.toInt() }.toList()
+        val default = nums(Regex("DEFAULT_SIZES\\s*=\\s*\\[([^\\]]*)]").find(src)!!.groupValues[1])
+        val special = Regex("(\\w+):\\s*\\[([^\\]]*)]").findAll(src.substringAfter("SPECIAL_SIZES").substringBefore("}"))
+            .associate { it.groupValues[1] to nums(it.groupValues[2]) }
+        return (jsonIcons(true) + jsonIcons(false)).flatMap { id -> (special[id] ?: default).map { "i_${id}_$it.png" } }.toSet()
+    }
+
+    @Test fun everyIconHasExactlyTheBandPictures() {
+        val dir = File(band, "assets/band7")
+        val expected = expectedFiles()
+        assertTrue(expected.size >= 30)
+        for (name in expected) assertTrue("missing $name", File(dir, name).isFile)
+        val extra = dir.list().orEmpty().filter { it.startsWith("i_") && it.endsWith(".png") && it !in expected }
+        assertTrue("stale icon files: $extra", extra.isEmpty())
     }
 
     @Test fun everyUserIconHasAPhonePicture() {

@@ -11,14 +11,19 @@ import java.io.IOException
 /** Downloads a face package and hands it to Gadgetbridge's file installer; the user confirms the install there. */
 class FaceInstaller(private val context: Context, private val hub: FacesHub, private val client: ZeppClient, private val gbPackage: () -> String?) {
     /** Result of [install]. */
-    enum class Result { OPENED, FAILED, RATE_LIMITED }
+    enum class Result { OPENED, FAILED, BROKEN, RATE_LIMITED }
 
     /** Downloads [face] (using [ZeppFace.downloadUrl], or looking it up) and opens the installer. */
     suspend fun install(face: ZeppFace): Result = try {
-        val url = face.downloadUrl ?: hub.detail(face).downloadUrl ?: return Result.FAILED
+        val url = face.downloadUrl ?: hub.detail(face).downloadUrl
+        if (url == null || !allowedUrl(url)) return Result.FAILED
+        val bytes = client.download(url)
+        if (!looksLikeZip(bytes)) return Result.BROKEN
         val dir = File(context.cacheDir, "faces").apply { mkdirs() }
         val file = File(dir, "${face.builtinId}.zip")
-        file.writeBytes(client.download(url))
+        val tmp = File(dir, "${face.builtinId}.zip.part")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(file)) { file.writeBytes(bytes); tmp.delete() }
         open(file)
         Result.OPENED
     } catch (e: RateLimitedException) {
@@ -33,7 +38,6 @@ class FaceInstaller(private val context: Context, private val hub: FacesHub, pri
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         val pkg = gbPackage()
         if (pkg != null) {
-            context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             try {
                 context.startActivity(Intent(view).setComponent(ComponentName(pkg, INSTALLER)))
                 return
@@ -48,5 +52,11 @@ class FaceInstaller(private val context: Context, private val hub: FacesHub, pri
 
     companion object {
         const val INSTALLER = "nodomain.freeyourgadget.gadgetbridge.activities.install.FileInstallerActivity"
+
+        /** Only Zepp's own store CDN over https is downloaded from. */
+        fun allowedUrl(url: String) = url.startsWith("https://store-cdn.zepp.com/")
+
+        /** A zip starts with `PK\u0003\u0004`. */
+        fun looksLikeZip(b: ByteArray) = b.size > 4 && b[0] == 0x50.toByte() && b[1] == 0x4B.toByte() && b[2] == 3.toByte() && b[3] == 4.toByte()
     }
 }

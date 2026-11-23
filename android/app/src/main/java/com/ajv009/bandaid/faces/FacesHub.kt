@@ -7,28 +7,41 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What the store lookup found for one band face; [face] is null while unknown, [preview] while not downloaded. */
 data class FaceInfo(val face: ZeppFace?, val preview: File?)
 
+/** How far the link to Gadgetbridge got: [OK] once a face list arrived, [NO_ANSWER] when a command got no reply in time. */
+enum class LinkState { UNKNOWN, OK, NEEDS_ADDRESS, NO_GADGETBRIDGE, NOT_ALLOWED, NO_ANSWER }
+
 /**
  * State of the Faces tab: the band's face list from Gadgetbridge plus names and previews looked up on Zepp Explorer.
- * Lookups run only for ids with no cached answer; a rate limit keeps what is cached and sets [message].
+ * Gadgetbridge sends up to three lists per command, so lists are taken after a [debounceMs] pause and one worker looks up
+ * the ids no cache knows, one at a time, never twice. A rate limit keeps what is cached and leaves [message] up while it lasts.
  */
 class FacesHub(
     private val commands: FaceCommands,
     private val client: ZeppClient,
     private val cache: FaceCache,
     private val scope: CoroutineScope,
-    private val refreshTimeoutMs: Long = 8_000,
+    private val answerTimeoutMs: Long = 8_000,
+    private val debounceMs: Long = 500,
+    private val deleteCheckMs: Long = 2_500,
 ) {
     private val listingFlow = MutableStateFlow<FaceListing?>(null)
     private val infoFlow = MutableStateFlow<Map<Int, FaceInfo>>(emptyMap())
     private val messageFlow = MutableStateFlow<String?>(null)
     private val refreshingFlow = MutableStateFlow(false)
-    private val notFound = mutableSetOf<Int>()
-    private var resolving: Job? = null
+    private val linkFlow = MutableStateFlow(LinkState.UNKNOWN)
+    private val switchingFlow = MutableStateFlow<Int?>(null)
+    private val pending = LinkedHashSet<Int>()
+    private var worker: Job? = null
+    private var debounce: Job? = null
+    private var timeout: Job? = null
+    private var deleteCheck: Job? = null
+    private var deleting: Int? = null
 
     /** The band's faces, or null before Gadgetbridge answered. */
     val listing: StateFlow<FaceListing?> = listingFlow
@@ -36,74 +49,126 @@ class FacesHub(
     /** Store data per band face id (built-ins are not in here). */
     val infos: StateFlow<Map<Int, FaceInfo>> = infoFlow
 
-    /** A line to show above the grid, or null. */
+    /** A line to show above the grid (rate limit, offline, failed delete), or null. */
     val message: StateFlow<String?> = messageFlow
 
     /** True from a refresh request until the answer (or a timeout). */
     val refreshing: StateFlow<Boolean> = refreshingFlow
 
+    /** The link to Gadgetbridge, for the empty states. */
+    val link: StateFlow<LinkState> = linkFlow
+
+    /** The face id asked for but not yet confirmed by Gadgetbridge, or null. */
+    val switching: StateFlow<Int?> = switchingFlow
+
     /** Asks Gadgetbridge for the face list. */
-    fun request() {
-        if (!commands.request()) { messageFlow.value = NO_BAND; return }
-        refreshingFlow.value = true
-        scope.launch { delay(refreshTimeoutMs); refreshingFlow.value = false }
-    }
+    fun request() { if (gate(commands.request())) { refreshingFlow.value = true; armTimeout() } }
 
-    /** Switches to face [id] right away in the list; Gadgetbridge confirms with a new list. */
-    fun set(id: Int) {
-        if (!commands.set(id)) { messageFlow.value = NO_BAND; return }
-        listingFlow.value = listingFlow.value?.let { l -> l.copy(faces = l.faces.map { it.copy(current = it.id == id) }) }
-    }
+    /** Asks the band to switch to face [id]; the outline moves only when Gadgetbridge reports the new current face. */
+    fun set(id: Int) { if (gate(commands.set(id))) { switchingFlow.value = id; armTimeout() } }
 
-    /** Deletes face [id] from the band; the list updates when Gadgetbridge answers. */
+    /** Deletes face [id] from the band; the list updates when Gadgetbridge answers, and [message] says if it did not. */
     fun delete(id: Int) {
         if (BuiltinFaces.isBuiltin(id)) return
-        if (!commands.delete(id)) messageFlow.value = NO_BAND
+        if (gate(commands.delete(id))) { deleting = id; armTimeout() }
     }
 
-    /** Takes a face list from Gadgetbridge and looks up what is missing. */
-    fun onListing(l: FaceListing) {
+    /** Takes a face list from Gadgetbridge and, after a short pause for the rest of the burst, looks up what is missing. */
+    fun onListing(received: FaceListing) {
+        val old = listingFlow.value
+        // A partial list may not carry the current face yet; keep the last known one while the ids match
+        val l = if (received.currentId == -1 && old != null && old.currentId in received.faces.map { it.id })
+            received.copy(faces = received.faces.map { it.copy(current = it.id == old.currentId) }) else received
         listingFlow.value = l
+        timeout?.cancel()
         refreshingFlow.value = false
-        messageFlow.value = null
-        resolving?.cancel()
-        resolving = scope.launch { resolve(l) }
+        switchingFlow.value = null
+        linkFlow.value = LinkState.OK
+        if (!client.blocked) messageFlow.value = null
+        deleting?.let { id -> deleteCheck?.cancel(); deleteCheck = scope.launch { delay(deleteCheckMs); checkDeleted(id) } }
+        debounce?.cancel()
+        debounce = scope.launch { delay(debounceMs); enqueue(listingFlow.value ?: l) }
     }
 
-    private suspend fun resolve(l: FaceListing) {
-        try {
-            for (f in l.faces) {
-                if (BuiltinFaces.isBuiltin(f.id) || f.id in notFound) continue
-                val have = infoFlow.value[f.id]
-                if (have?.preview != null) continue
-                val face = have?.face ?: cache.lookup(f.id) ?: fetchLookup(f.id) ?: continue
-                publish(f.id, FaceInfo(face, cache.preview(face.releaseId)))
-                preview(face)?.let { publish(f.id, FaceInfo(face, it)) }
-            }
-        } catch (e: RateLimitedException) {
-            messageFlow.value = RATE_LIMITED
-        } catch (e: IOException) {
-            messageFlow.value = OFFLINE
+    private fun checkDeleted(id: Int) {
+        deleting = null
+        if (listingFlow.value?.faces?.any { it.id == id } == true) messageFlow.value = DELETE_FAILED
+    }
+
+    private fun gate(result: Sent): Boolean {
+        linkFlow.value = when (result) {
+            Sent.SENT -> return true
+            Sent.NEEDS_ADDRESS -> LinkState.NEEDS_ADDRESS
+            Sent.NO_GADGETBRIDGE -> LinkState.NO_GADGETBRIDGE
+            Sent.NOT_ALLOWED -> LinkState.NOT_ALLOWED
+        }
+        refreshingFlow.value = false
+        return false
+    }
+
+    private fun armTimeout() {
+        timeout?.cancel()
+        timeout = scope.launch {
+            delay(answerTimeoutMs)
+            refreshingFlow.value = false
+            switchingFlow.value = null
+            deleting = null
+            linkFlow.value = LinkState.NO_ANSWER
         }
     }
 
+    @Synchronized
+    private fun enqueue(l: FaceListing) {
+        for (f in l.faces) if (!BuiltinFaces.isBuiltin(f.id) && infoFlow.value[f.id]?.preview == null && !cache.isNotFound(f.id)) pending += f.id
+        if (worker?.isActive != true && pending.isNotEmpty()) worker = scope.launch { drain() }
+    }
+
+    @Synchronized
+    private fun next(): Int? = pending.firstOrNull()?.also { pending.remove(it) }
+
+    private suspend fun drain() {
+        try {
+            while (true) resolve(next() ?: return)
+        } catch (e: RateLimitedException) {
+            messageFlow.value = RATE_LIMITED; clearPending()
+        } catch (e: IOException) {
+            messageFlow.value = OFFLINE; clearPending()
+        }
+    }
+
+    @Synchronized
+    private fun clearPending() = pending.clear()
+
+    private suspend fun resolve(id: Int) {
+        val have = infoFlow.value[id]
+        if (have?.preview != null) return
+        val face = have?.face ?: cache.lookup(id) ?: fetchLookup(id) ?: return
+        publish(id, FaceInfo(face, cache.preview(face.releaseId)))
+        preview(face, forBand = true)?.let { publish(id, FaceInfo(face, it)) }
+    }
+
     private suspend fun fetchLookup(id: Int): ZeppFace? {
+        if (cache.isNotFound(id)) return null
         val face = client.lookup(id)
-        if (face == null) notFound += id else cache.putLookup(id, face)
+        if (face == null) cache.putNotFound(id) else cache.putLookup(id, face)
         return face
     }
 
-    private fun publish(id: Int, info: FaceInfo) { infoFlow.value = infoFlow.value + (id to info) }
+    private fun publish(id: Int, info: FaceInfo) = infoFlow.update { it + (id to info) }
 
-    /** The preview of [face] from the cache or the store; null when it cannot be had (the reason lands in [message]). */
-    suspend fun preview(face: ZeppFace): File? {
+    /**
+     * The preview of [face] from the cache or the store; null when it cannot be had. A failed download is not repeated for an
+     * hour. [forBand] keeps the file with the app's data (faces on the band), else in the cache folder (browsing).
+     */
+    suspend fun preview(face: ZeppFace, forBand: Boolean = false): File? {
         cache.preview(face.releaseId)?.let { return it }
+        if (cache.previewFailed(face.releaseId)) return null
         return try {
-            cache.putPreview(face.releaseId, client.preview(face))
+            cache.putPreview(face.releaseId, client.preview(face), forBand)
         } catch (e: RateLimitedException) {
             messageFlow.value = RATE_LIMITED; null
         } catch (e: IOException) {
-            null
+            cache.putPreviewFailed(face.releaseId); null
         }
     }
 
@@ -116,12 +181,9 @@ class FacesHub(
         face
     }
 
-    /** Clears [message]. */
-    fun dismissMessage() { messageFlow.value = null }
-
     companion object {
         const val RATE_LIMITED = "Too many lookups, try again in a few minutes"
-        const val NO_BAND = "Open Gadgetbridge and connect the band"
         const val OFFLINE = "Could not reach Zepp Explorer"
+        const val DELETE_FAILED = "Gadgetbridge didn't delete it. Turn on App management (experimental) in Gadgetbridge's device settings."
     }
 }

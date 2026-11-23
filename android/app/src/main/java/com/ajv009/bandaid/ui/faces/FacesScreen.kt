@@ -39,30 +39,35 @@ import androidx.compose.foundation.clickable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ajv009.bandaid.App
 import com.ajv009.bandaid.faces.BandFace
-import com.ajv009.bandaid.faces.BrowseModel
 import com.ajv009.bandaid.faces.BuiltinFaces
 import com.ajv009.bandaid.faces.FacesHub
-import com.ajv009.bandaid.faces.ZeppFace
+import com.ajv009.bandaid.faces.LinkState
 import com.ajv009.bandaid.ui.Hint
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+
+/** Where the Faces tab is; kept by the home screen so the top bar can show the title and Back. */
+enum class FacesPage(val title: String?) { LIST(null), BROWSE("Browse faces"), DETAIL("Face") }
 
 /** The Faces tab: the faces on the band, with Browse and install reached from the button at the top. */
 @Composable
-fun FacesScreen() {
+fun FacesScreen(page: FacesPage, onPage: (FacesPage) -> Unit) {
     val app = App.get(LocalContext.current)
-    val hub = app.faces
-    val browse = remember { BrowseModel(app.zepp, CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
-    var detail by remember { mutableStateOf<ZeppFace?>(null) }
-    var browsing by remember { mutableStateOf(false) }
-    BackHandler(enabled = detail != null || browsing) { if (detail != null) detail = null else browsing = false }
-    val open = detail
+    val browse = app.browse
+    val selected by browse.state.collectAsStateWithLifecycle()
+    val open = selected.selected
     when {
-        open != null -> FaceDetail(hub, open, onBack = { detail = null })
-        browsing -> BrowseScreen(hub, browse, onOpen = { detail = it }, onBack = { browsing = false })
-        else -> BandFaces(hub, onBrowse = { browsing = true })
+        page == FacesPage.DETAIL && open != null -> FaceDetail(app.faces, open)
+        page != FacesPage.LIST -> BrowseScreen(app.faces, browse, onOpen = { browse.select(it); onPage(FacesPage.DETAIL) })
+        else -> BandFaces(app.faces, onBrowse = { onPage(FacesPage.BROWSE) })
     }
+}
+
+/** What the empty grid tells the user, by what is actually missing. */
+private fun emptyText(link: LinkState): Pair<String, String> = when (link) {
+    LinkState.NO_GADGETBRIDGE -> "Gadgetbridge not found" to "Install Gadgetbridge, then pull down here."
+    LinkState.NEEDS_ADDRESS -> "Band not linked yet" to "Open Band-Aid on the band once, or enter the band's address in Setup. Then pull down here."
+    LinkState.NOT_ALLOWED -> "Gadgetbridge is not allowed yet" to "Allow it in Setup, then pull down here."
+    LinkState.NO_ANSWER -> "No answer from Gadgetbridge" to "Is the band connected and watch-app messages switched on in Gadgetbridge? Then pull down here."
+    else -> "Open Gadgetbridge and connect the band" to "Then pull down here to load the faces on the band."
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +77,8 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
     val infos by hub.infos.collectAsStateWithLifecycle()
     val refreshing by hub.refreshing.collectAsStateWithLifecycle()
     val message by hub.message.collectAsStateWithLifecycle()
+    val link by hub.link.collectAsStateWithLifecycle()
+    val switching by hub.switching.collectAsStateWithLifecycle()
     var sheetFor by remember { mutableStateOf<BandFace?>(null) }
     var confirm by remember { mutableStateOf<BandFace?>(null) }
     LaunchedEffect(Unit) { hub.request() }
@@ -85,13 +92,15 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
                 Column {
                     Text("On your band", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     message?.let { Hint(it) }
+                    if (faces.isNotEmpty() && link != LinkState.OK && link != LinkState.UNKNOWN) Hint(emptyText(link).first)
                     OutlinedButton(onClick = onBrowse, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp)) { Text("Browse faces") }
                 }
             }
             if (faces.isEmpty()) item(span = { GridItemSpan(2) }) {
                 Column(Modifier.padding(vertical = 24.dp)) {
-                    Text("Open Gadgetbridge and connect the band", style = MaterialTheme.typography.titleSmall)
-                    Hint("Then pull down here to load the faces on the band.")
+                    val (title, hint) = emptyText(link)
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Hint(hint)
                 }
             }
             items(faces, key = { it.id }) { f ->
@@ -99,9 +108,9 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
                 val name = BuiltinFaces.name(f.id) ?: info?.face?.name ?: f.gbName.ifEmpty { BuiltinFaces.hex(f.id) }
                 val shot by rememberPreview(info?.preview) { info?.preview }
                 FaceTile(
-                    title = name, subtitle = if (f.current) "Current" else BuiltinFaces.hex(f.id), placeholder = BuiltinFaces.hex(f.id),
+                    title = name, subtitle = if (switching == f.id) "Switching..." else if (f.current) "Current" else BuiltinFaces.hex(f.id), placeholder = BuiltinFaces.hex(f.id),
                     bitmap = shot, drawable = if (BuiltinFaces.isBuiltin(f.id)) drawableId(BuiltinFaces.drawableName(f.id)) else 0,
-                    highlighted = f.current, onClick = { if (!f.current) hub.set(f.id) },
+                    highlighted = f.current, onClick = { if (!f.current && switching == null) hub.set(f.id) },
                     onLongClick = if (f.deletable) ({ sheetFor = f }) else null,
                 )
             }

@@ -5,8 +5,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** One HTTP answer: status code and raw body. */
-class NetReply(val code: Int, val body: ByteArray)
+/** One HTTP answer: status code, raw body and the `Retry-After` seconds when the server sent them (else 0). */
+class NetReply(val code: Int, val body: ByteArray, val retryAfterSec: Int = 0)
 
 /** Zepp Explorer said "too many requests" (HTTP 429). */
 class RateLimitedException : IOException("rate limited")
@@ -39,7 +39,7 @@ object UrlZeppNet : ZeppNet {
             }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            return NetReply(code, stream?.use { read(it, maxBytes) } ?: ByteArray(0))
+            return NetReply(code, stream?.use { read(it, maxBytes) } ?: ByteArray(0), conn.getHeaderField("Retry-After")?.trim()?.toIntOrNull() ?: 0)
         } finally {
             conn.disconnect()
         }

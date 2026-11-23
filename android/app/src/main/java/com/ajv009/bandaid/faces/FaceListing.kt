@@ -18,8 +18,8 @@ data class FaceListing(val device: String, val faces: List<BandFace>) {
         /** Maps the broadcast extras to a listing; arrays shorter than `ids` count as empty strings. Null without ids. */
         fun from(device: String?, ids: IntArray?, current: Int, versions: Array<String>?, names: Array<String>?): FaceListing? {
             if (ids == null) return null
-            val faces = ids.mapIndexed { i, id ->
-                BandFace(id, versions?.getOrNull(i).orEmpty(), names?.getOrNull(i).orEmpty(), id == current)
+            val faces = ids.indices.filter { ids.indexOf(ids[it]) == it }.map { i -> // an id listed twice counts once
+                BandFace(ids[i], versions?.getOrNull(i).orEmpty(), names?.getOrNull(i).orEmpty(), ids[i] == current)
             }
             return FaceListing(device.orEmpty(), faces)
         }

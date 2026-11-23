@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.ajv009.bandaid.ui.log.LogScreen
 import com.ajv009.bandaid.ui.settings.SetupScreen
 import com.ajv009.bandaid.ui.buttons.ButtonsScreen
+import com.ajv009.bandaid.ui.faces.FacesPage
 import com.ajv009.bandaid.ui.faces.FacesScreen
 import com.ajv009.bandaid.ui.speech.VoicePart
 import com.ajv009.bandaid.ui.speech.VoiceTab
@@ -61,12 +62,15 @@ private fun Home() {
     var tab by rememberSaveable { mutableStateOf(Tab.LOG) }
     var voicePart by rememberSaveable { mutableStateOf(VoicePart.SPEECH) }
     var webhookPage by rememberSaveable { mutableStateOf(WebhookPage.MAIN) }
-    val inSubPage = tab == Tab.VOICE && webhookPage != WebhookPage.MAIN
-    BackHandler(enabled = inSubPage) { webhookPage = WebhookPage.MAIN }
+    var facesPage by rememberSaveable { mutableStateOf(FacesPage.LIST) }
+    val inFacesSub = tab == Tab.FACES && facesPage != FacesPage.LIST
+    val inSubPage = (tab == Tab.VOICE && webhookPage != WebhookPage.MAIN) || inFacesSub
+    val back = { if (inFacesSub) facesPage = if (facesPage == FacesPage.DETAIL) FacesPage.BROWSE else FacesPage.LIST else webhookPage = WebhookPage.MAIN }
+    BackHandler(enabled = inSubPage) { back() }
     Scaffold(
         topBar = {
             TopAppBar(navigationIcon = {
-                if (inSubPage) IconButton(onClick = { webhookPage = WebhookPage.MAIN }) {
+                if (inSubPage) IconButton(onClick = { back() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                 }
             }, title = {
@@ -74,7 +78,7 @@ private fun Home() {
                 Column {
                     Text("GB Band-Aid", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (inSubPage) webhookPage.title else tab.title)
+                    Text(if (inFacesSub) facesPage.title.orEmpty() else if (inSubPage) webhookPage.title else tab.title)
                 }
             })
         },
@@ -94,7 +98,7 @@ private fun Home() {
         Box(Modifier.padding(padding)) {
             when (tab) {
                 Tab.BUTTONS -> ButtonsScreen()
-                Tab.FACES -> FacesScreen()
+                Tab.FACES -> FacesScreen(facesPage) { facesPage = it }
                 Tab.VOICE -> VoiceTab(voicePart, { voicePart = it }, webhookPage, { webhookPage = it },
                     openServers = { webhookPage = WebhookPage.MAIN; tab = Tab.SETUP })
                 Tab.LOG -> LogScreen(onOpenSpeech = { voicePart = VoicePart.SPEECH; tab = Tab.VOICE }, onOpenSetup = { tab = Tab.SETUP })

@@ -1,21 +1,15 @@
 package com.ajv009.bandaid
 
+import com.ajv009.bandaid.band.BandAddressStore
+import com.ajv009.bandaid.band.GbLink
 import com.ajv009.bandaid.faces.BuiltinFaces
-import com.ajv009.bandaid.faces.FaceCache
-import com.ajv009.bandaid.faces.FaceCommands
+import com.ajv009.bandaid.faces.FaceCommand
+import com.ajv009.bandaid.faces.FaceInstaller
 import com.ajv009.bandaid.faces.FaceListing
-import com.ajv009.bandaid.faces.FacesHub
-import com.ajv009.bandaid.faces.NetReply
-import com.ajv009.bandaid.faces.ZeppClient
+import com.ajv009.bandaid.faces.GbFaces
+import com.ajv009.bandaid.faces.Sent
 import com.ajv009.bandaid.faces.ZeppJson
-import com.ajv009.bandaid.faces.ZeppNet
 import java.io.File
-import java.nio.file.Files
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,40 +17,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private fun fixture(name: String) = File("src/test/resources/faces/$name").readText()
+/** Reads a recorded Zepp Explorer answer from src/test/resources/faces. */
+internal fun fixture(name: String) = File("src/test/resources/faces/$name").readText()
 
-/** Scripted network: [code] answers every call, [calls] lists the URLs asked. */
-private class FakeNet(var code: Int = 200) : ZeppNet {
-    val calls = mutableListOf<String>()
-    override fun get(url: String, maxBytes: Int): NetReply {
-        calls += url
-        val body = when {
-            "discover/search" in url -> fixture("discover.json").toByteArray()
-            "app/info" in url -> fixture("info.json").toByteArray()
-            else -> byteArrayOf(1, 2, 3)
-        }
-        return NetReply(code, body)
-    }
-    override fun postJson(url: String, json: String): NetReply { calls += url; return NetReply(code, fixture("search.json").toByteArray()) }
-}
-
-private class FakeCommands(var ok: Boolean = true) : FaceCommands {
-    val sent = mutableListOf<String>()
-    override fun request() = ok.also { if (it) sent += "request" }
-    override fun set(id: Int) = ok.also { if (it) sent += "set $id" }
-    override fun delete(id: Int) = ok.also { if (it) sent += "delete $id" }
-}
-
+/** Parsing, the Gadgetbridge message mapping in both directions, built-ins and the install checks. */
 class FacesTest {
     private val ON_TIME = 1039400
-    private fun tmp(): File = Files.createTempDirectory("faces").toFile()
-    private fun listing(vararg ids: Int, current: Int = -1) =
-        FaceListing.from("AA:BB", ids, current, Array(ids.size) { "1.0" }, Array(ids.size) { "" })!!
-
-    private fun hub(net: FakeNet, cache: FaceCache, cmds: FaceCommands = FakeCommands(), job: Job = SupervisorJob()) =
-        FacesHub(cmds, ZeppClient(net, pauseMs = 0), cache, CoroutineScope(job + Dispatchers.IO))
-
-    private fun settle(job: Job) = runBlocking { job.children.forEach { it.join() } }
 
     @Test fun parsesDiscoverFixture() {
         val f = ZeppJson.faces(fixture("discover.json")).single()
@@ -66,6 +32,7 @@ class FacesTest {
         assertEquals("ON time", f.name)
         assertEquals("Henrique", f.publisher)
         assertEquals(254, f.deviceSource)
+        assertTrue(f.iconUrl.startsWith("https://ze.mmk.pw/"))
     }
 
     @Test fun parsesInfoAndSearchFixtures() {
@@ -86,11 +53,8 @@ class FacesTest {
         }
         assertEquals("Graphene", BuiltinFaces.name(0x2CF8))
         assertFalse(BuiltinFaces.isBuiltin(0x2CF0)); assertFalse(BuiltinFaces.isBuiltin(0x2CF9))
-        val l = listing(0x2CF1, ON_TIME)
+        val l = FaceListing.from("AA", intArrayOf(0x2CF1, ON_TIME), -1, null, null)!!
         assertEquals(listOf(false, true), l.faces.map { it.deletable })
-        val cmds = FakeCommands(); val h = hub(FakeNet(), FaceCache(tmp()), cmds)
-        h.delete(0x2CF3); h.delete(ON_TIME)
-        assertEquals(listOf("delete $ON_TIME"), cmds.sent)
     }
 
     @Test fun gbBroadcastExtrasMapToState() {
@@ -102,41 +66,40 @@ class FacesTest {
         assertEquals("Named", l.faces[2].gbName)
         assertEquals(-1, FaceListing.from("x", intArrayOf(1), -1, null, null)!!.currentId)
         assertNull(FaceListing.from("x", null, -1, null, null))
+        assertEquals("an id listed twice counts once", 2, FaceListing.from("x", intArrayOf(5, 6, 5), -1, null, null)!!.faces.size)
     }
 
-    @Test fun cacheHitAvoidsNetwork() {
-        val dir = tmp(); val net = FakeNet(); val job = SupervisorJob()
-        val first = hub(net, FaceCache(dir), job = job)
-        first.onListing(listing(ON_TIME)); settle(job)
-        assertEquals(2, net.calls.size) // one lookup, one preview
-        assertEquals("ON time", first.infos.value[ON_TIME]!!.face!!.name)
-        assertNotNull(first.infos.value[ON_TIME]!!.preview)
-        val net2 = FakeNet(); val job2 = SupervisorJob()
-        val second = hub(net2, FaceCache(dir), job = job2) // a fresh run reads the disk
-        second.onListing(listing(ON_TIME, 0x2CF1)); settle(job2)
-        assertTrue("no calls expected, got ${net2.calls}", net2.calls.isEmpty())
-        assertEquals("ON time", second.infos.value[ON_TIME]!!.face!!.name)
+    private class Mem(override var address: String? = null) : BandAddressStore
+
+    @Test fun outboundCommandsHaveTheContractShape() {
+        val sent = mutableListOf<FaceCommand>()
+        val store = Mem("AA:BB")
+        var allowed = setOf("nodomain.freeyourgadget.gadgetbridge")
+        val gb = GbLink(store, { listOf("com.other", "nodomain.freeyourgadget.gadgetbridge") }, { it in allowed }) { }
+        val faces = GbFaces(gb) { sent += it }
+        assertEquals(Sent.SENT, faces.request())
+        assertEquals(Sent.SENT, faces.set(0x2CF2))
+        assertEquals(Sent.SENT, faces.delete(1039400))
+        val pre = "nodomain.freeyourgadget.gadgetbridge.command."
+        assertEquals(listOf(pre + "WATCHFACES_REQUEST", pre + "WATCHFACE_SET", pre + "WATCHFACE_DELETE"), sent.map { it.action })
+        assertEquals(listOf<Int?>(null, 0x2CF2, 1039400), sent.map { it.id })
+        assertTrue(sent.all { it.pkg == "nodomain.freeyourgadget.gadgetbridge" && it.device == "AA:BB" })
+        sent.clear()
+        allowed = emptySet(); gb.register() // lets the link notice a Gadgetbridge that is not allowed
+        assertEquals(Sent.NOT_ALLOWED, faces.request())
+        store.address = null
+        assertEquals(Sent.NEEDS_ADDRESS, faces.request())
+        assertTrue(sent.isEmpty())
+        val none = GbFaces(GbLink(Mem("AA"), { emptyList() }, { true }) { }) { sent += it }
+        assertEquals(Sent.NO_GADGETBRIDGE, none.request())
     }
 
-    @Test fun rateLimitKeepsCacheAndShowsMessage() {
-        val dir = tmp(); val job = SupervisorJob(); val net = FakeNet()
-        val h = hub(net, FaceCache(dir), job = job)
-        h.onListing(listing(ON_TIME)); settle(job)
-        net.code = 429; net.calls.clear()
-        h.onListing(listing(ON_TIME, 107013)); settle(job)
-        assertEquals("Too many lookups, try again in a few minutes", h.message.value)
-        assertEquals("cached face survives", "ON time", h.infos.value[ON_TIME]!!.face!!.name)
-        assertEquals(1, net.calls.size) // only the unknown id was tried; the cached one was not
-    }
-
-    @Test fun setUpdatesCurrentAndNoBandShowsMessage() {
-        val cmds = FakeCommands(); val h = hub(FakeNet(), FaceCache(tmp()), cmds)
-        h.onListing(listing(0x2CF1, 0x2CF2, current = 0x2CF1))
-        h.set(0x2CF2)
-        assertEquals(0x2CF2, h.listing.value!!.currentId)
-        assertEquals(listOf("set ${0x2CF2}"), cmds.sent)
-        cmds.ok = false
-        h.request()
-        assertEquals("Open Gadgetbridge and connect the band", h.message.value)
+    @Test fun installerChecksUrlAndZipMagic() {
+        assertTrue(FaceInstaller.allowedUrl("https://store-cdn.zepp.com/custom_user_app/x/1.zip"))
+        assertFalse(FaceInstaller.allowedUrl("http://store-cdn.zepp.com/x.zip"))
+        assertFalse(FaceInstaller.allowedUrl("https://store-cdn.zepp.com.evil.example/x.zip"))
+        assertTrue(FaceInstaller.looksLikeZip(byteArrayOf(0x50, 0x4B, 3, 4, 0, 0)))
+        assertFalse(FaceInstaller.looksLikeZip(byteArrayOf(0x50, 0x4B, 3, 4)))
+        assertFalse(FaceInstaller.looksLikeZip("<html>".toByteArray()))
     }
 }
