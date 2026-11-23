@@ -26,11 +26,17 @@ Copy the `.zab` to the phone and open it with Gadgetbridge's File Installer.
   enforces it on a sideloaded app.
 - `package-band.py --no-expiry` rewrites the stamp. It has not been tested on a device.
 
-## Pressing (1.1.0, 2026-11-22)
+## Pressing (1.2.0, 2026-11-23)
 
 Every action is a key fob. The phone sends the style in the tree (`press`): `hold2` (default) = hold about
-0.75 s, a full-width "Hold again to <folder> · <label>" prompt appears, hold it again within 4 s; `hold` = one hold.
-A tap, a slide of more than 8 px or the timeout cancels quietly. The flow is a pure state machine in
-`lib/press.js` (tested), drawn by `lib/holdui.js`. Each item is one GROUP plus one transparent touch layer
-(`lib/ui.js`); `label` items are drawn dim with no touch layer. Tile labels wrap to 2 lines (ellipsis only when
-that is not enough). The screen stays lit for 600 s while the app is open.
+0.75 s (a small white bar slides along the bottom of the tile, hidden for the first 120 ms), the tile stays armed
+for 4 s with the bar full and one short buzz; lift, then hold the same tile again (the bar refills red) to send.
+`hold` = one hold. A tap, a slide of more than 8 px, a scroll, a lift during the second hold, a touch on another
+tile or the 4 s timeout cancels quietly. There are no prompts or popups. Folders open on a tap.
+
+The flow is a pure state machine in `lib/press.js` (tested), run by `lib/presser.js` (one 50 ms tick while a finger
+is down, one 4 s one-shot while armed). Each item is one GROUP built by `lib/tiles.js`: background, icon, label,
+a hidden hold bar (`lib/holdbar.js`, actions only) and a src-less IMG on top as the touch layer. Every widget is
+created in `build()`; afterwards the page only uses `setProperty` (`test/page.test.js` checks this on a stub device).
+No phone: labels stay white and a small "No phone" line sits under the title. The screen stays lit for 600 s.
+Assets are only the icon sizes the band draws (48 tiles, 24 rows and chevron, 64 check / cross) plus the app icon.
