@@ -64,7 +64,8 @@ export class Presser {
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i]
       const bar = this.bars[e.target]
-      if (e.type === 'fill') { if (bar) bar.fill(e.frac, e.red) }
+      if (e.type === 'start') { if (bar) bar.hide() } // hold2 restarts hidden, then red from SHOW_MS
+      else if (e.type === 'fill') { if (bar) bar.fill(e.frac, e.red) }
       else if (e.type === 'arm') { if (bar) bar.fill(1, false); this.startArm(e.seq); this.buzz(BUZZ_ARM) }
       else if (e.type === 'fire') { if (bar) bar.hide(); this.ctx.onFire(e.target, e.via) }
       else if (e.type === 'cancel') { if (bar) bar.hide() }

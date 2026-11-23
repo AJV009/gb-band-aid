@@ -205,5 +205,20 @@ test('a slide from an action onto a folder tile cancels the hold; an UP on the f
   assert.equal(dev.timers.size, 1, 'lifted: only the ARM one-shot remains')
   A.hit.on.down({ x: 40, y: 80 }); advance(800)
   assert.deepEqual(dev.pressed, ['a'])
+})
+
+test('hold2 starts hidden: the full white armed bar is hidden on DOWN, then refills red from 120 ms', async () => {
+  const { tile } = await fresh()
+  const A = tile(0)
+  A.hit.on.down({ x: 40, y: 80 }); advance(800); A.hit.on.up({ x: 40, y: 80 })
+  assert.equal(shown(A.bar), true)
+  assert.equal(lastMore(A.bar).color, 0xffffff)
+  A.hit.on.down({ x: 40, y: 80 })
+  assert.equal(shown(A.bar), false)
+  advance(100)
+  assert.equal(shown(A.bar), false)
+  advance(50)
+  assert.equal(shown(A.bar), true)
+  assert.equal(lastMore(A.bar).color, 0xfe394e)
   Date.now = realNow
 })
