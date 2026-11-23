@@ -1,13 +1,14 @@
 // Runs the press flow (lib/press.js) on the folder page: touch routing, one repeating tick timer while a finger
 // is down on a press, one ARM_MS one-shot while armed, the tiles' hold bars and a short buzz on arming.
-// Nothing is created or deleted here except those timers; a timer is never stopped from inside its own callback.
+// Nothing is created or deleted here except those two timers; a timer is never stopped from inside its own callback.
+// The tick keeps running while armed with the finger still down, on purpose: it catches a scroll before the lift.
+// When a press ends inside the tick (fire, scroll cancel) the tick idles as a no-op until the next touch handler,
+// the ARM callback or destroy() stops it.
 
 import { PressFlow, ARM_MS } from './press.js'
 import { movedTooFar } from './layout.js'
 
 const TICK_MS = 50
-/** Delay of the one-shot that stops a tick timer which ran out of work (it cannot stop itself). */
-const REAP_MS = 10
 /** Vibration scenes: 24 = one short pulse, 28 = short double pulse (as on the result page). */
 export const BUZZ_ARM = 24
 export const BUZZ_FAIL = 28
@@ -37,7 +38,7 @@ export class Presser {
 
   /** Touch on an item's layer. Folders open on a tap; actions run the press flow. */
   touch(kind, item, info) {
-    if (kind === 'move' && this.flow.state === 'idle' && !this.tap) return
+    if (kind === 'move' && this.flow.state === 'idle' && !this.tap) { this.stopTick(); return }
     if (item.kind === 'folder') this.folderTouch(kind, item, info)
     else if (kind === 'down') {
       this.tap = null
@@ -79,12 +80,6 @@ export class Presser {
     if (!this.flow.holding()) return
     this.apply(this.flow.tick(Date.now(), layerY()))
     if (this.flow.state !== 'armed') this.stopArm()
-    if (!this.flow.holding()) this.reap(this.tickId)
-  }
-
-  /** The tick [id] has nothing left to do: a short one-shot stops it (unless a new press has started by then). */
-  reap(id) {
-    timer.createTimer(REAP_MS, 0, () => { if (this.tickId === id && !this.flow.holding()) this.stopTick() }, {})
   }
 
   startArm(seq) {

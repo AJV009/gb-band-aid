@@ -68,22 +68,31 @@ function advance(ms) {
   }
 }
 
-const repeating = () => [...dev.timers.values()].filter((t) => t.period).length
-const shown = (bar) => { const v = bar.props.filter((p) => p[0] === 'VISIBLE'); return v.length ? v[v.length - 1][1] : true }
-const lastMore = (bar) => bar.props.filter((p) => p[0] === 'MORE').pop()[1]
-
-test('folder page: build once, then a full hold2 press, a scroll, a timeout and exit with no create/delete', async () => {
+/** Builds a new folder page on the stub device and locks widget creation; returns {page, tile(i)}. */
+async function fresh() {
+  Object.assign(dev, { locked: false, widgets: [], timers: new Map(), inTimer: 0, selfStops: 0, vib: [], pressed: [], layerY: 0 })
   install()
   await import('../page/index.js')
   const page = Object.assign({}, dev.def)
   page.onInit(JSON.stringify({}))
   page.build()
   const groups = dev.widgets.filter((w) => w.type === 'GROUP')
-  assert.equal(groups.length, 4)
   const tile = (i) => {
     const k = groups[i].kids
     return { hit: k[k.length - 1], bar: k.find((w) => w.type === 'FILL_RECT' && w.opts.h === 5), label: k.find((w) => w.type === 'TEXT') }
   }
+  dev.locked = true
+  advance(1100) // page cool-down
+  return { page, tile, groups }
+}
+
+const repeating = () => [...dev.timers.values()].filter((t) => t.period).length
+const shown = (bar) => { const v = bar.props.filter((p) => p[0] === 'VISIBLE'); return v.length ? v[v.length - 1][1] : true }
+const lastMore = (bar) => bar.props.filter((p) => p[0] === 'MORE').pop()[1]
+
+test('folder page: build once, then a full hold2 press, a scroll, a timeout and exit with no create/delete', async () => {
+  const { page, tile, groups } = await fresh()
+  assert.equal(groups.length, 4)
   const A = tile(0), B = tile(1)
   assert.equal(A.hit.type, 'IMG')
   assert.equal(A.hit.opts.src, undefined, 'touch layer is an IMG without src')
@@ -92,8 +101,6 @@ test('folder page: build once, then a full hold2 press, a scroll, a timeout and 
   assert.equal(tile(3).hit.type, 'TEXT', 'label items get no touch layer')
   assert.equal(shown(A.bar), false, 'bars start hidden')
   assert.equal(dev.widgets.filter((w) => w.type === 'IMG' && w.opts.src && w.opts.src.startsWith('hit_')).length, 0)
-  dev.locked = true
-  advance(1100) // page cool-down
 
   // hold1: hidden before 120 ms, white full bar on arming, one short buzz, tick stops on lift
   A.hit.on.down({ x: 40, y: 80 })
@@ -117,8 +124,8 @@ test('folder page: build once, then a full hold2 press, a scroll, a timeout and 
   assert.deepEqual(dev.pressed, ['a'])
   assert.equal(shown(A.bar), false)
   assert.deepEqual(A.label.props.pop(), ['TEXT', '...'])
+  assert.equal(repeating(), 1, 'tick idles after the fire until the lift')
   A.hit.on.up({ x: 41, y: 80 })
-  advance(100)
   assert.equal(dev.timers.size, 0)
 
   // a scroll that starts on a tile: never shows the bar, the idle tick is reaped
@@ -129,8 +136,10 @@ test('folder page: build once, then a full hold2 press, a scroll, a timeout and 
   advance(100)
   assert.equal(shown(B.bar), false)
   advance(50)
-  assert.equal(dev.timers.size, 0, 'dead tick stopped by the reaper, not by itself')
+  assert.equal(repeating(), 1, 'the idle tick waits for the next touch handler')
   for (let i = 0; i < 20; i++) B.hit.on.move({ x: 120, y: 80 - i * 5 })
+  assert.equal(dev.timers.size, 0)
+  B.hit.on.up({ x: 120, y: -15 })
   dev.layerY = 0
 
   // ARM timeout: armed tile goes idle after 4 s
@@ -150,5 +159,33 @@ test('folder page: build once, then a full hold2 press, a scroll, a timeout and 
   page.onDestroy()
   assert.equal(dev.timers.size, 0)
   assert.equal(dev.selfStops, 0, 'no timer stopped from inside its own callback')
+  Date.now = realNow
+})
+
+test('no timer is created after a fire or a scroll cancel; the next touch stops the idle tick; destroy stops all', async () => {
+  const { page, tile } = await fresh()
+  const A = tile(0)
+  A.hit.on.down({ x: 40, y: 80 }); advance(800); A.hit.on.up({ x: 40, y: 80 })
+  A.hit.on.down({ x: 40, y: 80 })
+  const before = dev.nextId
+  advance(800)
+  assert.deepEqual(dev.pressed, ['a'])
+  assert.equal(dev.nextId, before, 'fire creates no timer')
+  advance(500)
+  assert.equal(repeating(), 1)
+  A.hit.on.up({ x: 40, y: 80 })
+  assert.equal(dev.timers.size, 0)
+  A.hit.on.down({ x: 40, y: 80 }, 0)
+  advance(60)
+  dev.layerY = -20
+  const mark = dev.nextId
+  advance(100)
+  assert.equal(dev.nextId, mark, 'scroll cancel creates no timer')
+  assert.equal(repeating(), 1)
+  A.hit.on.down({ x: 40, y: 80 })
+  assert.equal(repeating(), 1, 'a new DOWN reuses the idle tick')
+  page.onDestroy()
+  assert.equal(dev.timers.size, 0)
+  assert.equal(dev.selfStops, 0)
   Date.now = realNow
 })
