@@ -27,9 +27,9 @@ export function parseColor(s, fallback) {
   return m ? parseInt(m[1], 16) : fallback
 }
 
-/** Label colour: white, grey with no phone. Risky items are marked by their red outline, not the text. */
-export function labelColor(item, phoneOk) {
-  return phoneOk ? COLORS.white : COLORS.dim
+/** Label colour: always white (no phone shows as a line under the title; risky items have a red outline). */
+export function labelColor(item) {
+  return COLORS.white
 }
 
 /** Row / tile background: the item's colour, else the default row colour. */
@@ -49,14 +49,6 @@ export function movedTooFar(down, info) {
 /** Result text: title and text on their own lines, skipping empty parts. */
 export function resultBody(p) {
   return [p.title, p.text].filter((s) => typeof s === 'string' && s !== '').join('\n')
-}
-
-/** Toast for a fired press that could not be sent ([busy] = another press is running). */
-export function blockedText(status, busy) {
-  if (busy) return 'Another press is running - not sent'
-  if (status === 'none') return 'Phone app not reachable - not sent'
-  if (status === 'wait') return 'Still connecting - not sent'
-  return 'Phone app not ready - not sent'
 }
 
 /** Most items drawn per folder (widget-memory limit on the band); the phone preview should mirror it. */
@@ -96,26 +88,6 @@ export function itemBoxes(mode, r, kind, noIcon) {
 export function outlineColor(bg) {
   const d = (s) => Math.abs(((bg >> s) & 0xff) - ((COLORS.red >> s) & 0xff))
   return d(16) + d(8) + d(0) < 120 ? COLORS.white : COLORS.red
-}
-
-/** Prompt heights that ship a transparent touch-layer PNG (hit_194x<h>.png). */
-export const PROMPT_HEIGHTS = [92, 120, 150, 180, 220, 260, 300]
-
-/** Prompt height for wrapped text [textH] px high: textH + 40, snapped up to PROMPT_HEIGHTS (120 when unknown). */
-export function promptHeight(textH) {
-  if (typeof textH !== 'number' || isNaN(textH)) return 120
-  const want = textH + 40
-  for (let i = 0; i < PROMPT_HEIGHTS.length; i++) if (PROMPT_HEIGHTS[i] >= want) return PROMPT_HEIGHTS[i]
-  return PROMPT_HEIGHTS[PROMPT_HEIGHTS.length - 1]
-}
-
-/** Transparent PNG used as the touch layer of a [w] x [h] target (firmware may ignore an IMG with no picture). */
-export function hitSrc(w, h) { return 'hit_' + w + 'x' + h + '.png' }
-
-/** Full-width prompt box [h] high, centred on item rect [r], kept inside a page [pageH] high. */
-export function promptRect(r, h, pageH) {
-  const y = Math.round(r.y + r.h / 2 - h / 2)
-  return { x: 0, y: Math.max(0, Math.min(pageH - h, y)), w: 194, h: h }
 }
 
 /** Side button: {act:'back', steps} on click/release inside a folder at [depth], 'ignore' for its other actions, 'default' (exit) at root. */

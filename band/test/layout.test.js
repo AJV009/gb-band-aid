@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   rowRect, tileRect, contentHeight, parseColor, cooling, labelColor, bgColor,
-  capItems, MAX_ITEMS, barWidth, itemBoxes, promptRect, outlineColor, promptHeight, PROMPT_HEIGHTS, hitSrc, sideAction, actionName, goneFolderPlan,
+  capItems, MAX_ITEMS, barWidth, itemBoxes, outlineColor, sideAction, actionName, goneFolderPlan,
 } from '../lib/layout.js'
 import { iconSrc } from '../lib/icons.js'
 
@@ -35,11 +35,9 @@ test('cooling is true until the deadline', () => {
   assert.equal(cooling(2000, 1500), false)
 })
 
-test('labelColor: white with the phone, grey without (risky items keep white text)', () => {
-  assert.equal(labelColor({ safety: 'hold' }, true), 0xffffff)
-  assert.equal(labelColor({ safety: 'confirm' }, true), 0xffffff)
-  assert.equal(labelColor({ safety: 'none' }, false), 0x6a6a6a)
-  assert.equal(labelColor({ safety: 'none', color: '#00FF00' }, true), 0xffffff)
+test('labelColor: always white (no phone is a line under the title, not dim labels)', () => {
+  assert.equal(labelColor({ safety: 'hold' }), 0xffffff)
+  assert.equal(labelColor({ safety: 'none', color: '#00FF00' }), 0xffffff)
 })
 
 test('bgColor: the item colour as background, default row colour otherwise', () => {
@@ -88,12 +86,6 @@ test('itemBoxes: the contract numbers the phone preview mirrors', () => {
   assert.deepEqual(itemBoxes('rows', r, 'label'), { icon: null, label: { x: 18, y: 52, w: 158, h: 56 }, chevron: null })
 })
 
-test('promptRect: full width, centred on the item, kept inside the page', () => {
-  assert.deepEqual(promptRect(rowRect(2), 120, 368), { x: 0, y: 164, w: 194, h: 120 })
-  assert.deepEqual(promptRect(rowRect(0), 120, 368), { x: 0, y: 20, w: 194, h: 120 })
-  assert.deepEqual(promptRect({ x: 4, y: 330, w: 186, h: 64 }, 120, 400), { x: 0, y: 280, w: 194, h: 120 })
-})
-
 test('sideAction: back `depth` pages on click/release in a folder, swallow other actions, default at root', () => {
   assert.deepEqual(sideAction(2, 'CLICK'), { act: 'back', steps: 2 })
   assert.deepEqual(sideAction(1, 'RELEASE'), { act: 'back', steps: 1 })
@@ -126,17 +118,4 @@ test('outlineColor: red outline, white on a red-ish background', () => {
   assert.equal(outlineColor(0x0061fe), 0xfe394e)
   assert.equal(outlineColor(0xfe394e), 0xffffff)
   assert.equal(outlineColor(0xe53935), 0xffffff)
-})
-
-test('promptHeight: text height + 40, snapped up to a shipped touch-layer size', () => {
-  assert.equal(promptHeight(20), 92)
-  assert.equal(promptHeight(85), 150)
-  assert.equal(promptHeight(1000), 300)
-  assert.equal(promptHeight(NaN), 120)
-  for (const h of PROMPT_HEIGHTS) assert.ok(h >= 92 && h <= 300)
-})
-
-test('hitSrc: a transparent PNG for every touch target size', () => {
-  assert.equal(hitSrc(186, 64), 'hit_186x64.png')
-  assert.equal(hitSrc(92, 92), 'hit_92x92.png')
 })

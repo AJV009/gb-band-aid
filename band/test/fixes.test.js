@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { movedTooFar, resultBody, blockedText, hitSrc, PROMPT_HEIGHTS } from '../lib/layout.js'
+import { movedTooFar, resultBody } from '../lib/layout.js'
 import { ICON_NAMES, USER_ICONS } from '../lib/icons.js'
 
 const BAND = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -24,13 +24,6 @@ test('resultBody: no leading blank line when the title is empty', () => {
   assert.equal(resultBody({}), '')
 })
 
-test('blockedText: why a confirmed press was not sent', () => {
-  assert.equal(blockedText('none', false), 'Phone app not reachable - not sent')
-  assert.equal(blockedText('nokey', false), 'Phone app not ready - not sent')
-  assert.equal(blockedText('wait', false), 'Still connecting - not sent')
-  assert.equal(blockedText('ok', true), 'Another press is running - not sent')
-})
-
 test('every icon has 24, 48 and 64 px PNGs', () => {
   for (const n of ICON_NAMES) for (const s of [24, 48, 64]) assert.ok(existsSync(join(BAND, 'assets/band7', `i_${n}_${s}.png`)), `${n} ${s}`)
 })
@@ -38,11 +31,6 @@ test('every icon has 24, 48 and 64 px PNGs', () => {
 test('user icon set: old ids stay, new vehicle ids present, no bare car', () => {
   assert.equal(USER_ICONS.includes('car'), false)
   for (const n of ['bell', 'bolt', 'fan', 'garage', 'home', 'light', 'lock', 'play', 'power', 'star', 'unlock', 'snowflake', 'engine', 'door_lock', 'door_unlock', 'trunk_lock', 'trunk_open']) assert.ok(USER_ICONS.includes(n), n)
-})
-
-test('transparent touch-layer PNGs exist for rows, tiles and every prompt height', () => {
-  const sizes = [[186, 64], [92, 92]].concat(PROMPT_HEIGHTS.map((h) => [194, h]))
-  for (const [w, h] of sizes) assert.ok(existsSync(join(BAND, 'assets/band7', hitSrc(w, h))), `${w}x${h}`)
 })
 
 test('no band JS file is over 300 lines', () => {

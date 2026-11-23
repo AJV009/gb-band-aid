@@ -1,4 +1,4 @@
-// Label text helpers (pure): fit a label into a box, build the "Hold again" prompt.
+// Label text helper (pure): fit a label into a box.
 
 export const ELLIPSIS = '…'
 
@@ -20,11 +20,3 @@ export function fitText(text, fits) {
 }
 
 function cut(s, n) { return s.slice(0, n).replace(/\s+$/, '') + ELLIPSIS }
-
-/** "Hold again to <label>"; inside a folder the folder title goes first ("Car · Lock") unless the label has it. */
-export function promptText(title, label, atRoot) {
-  const l = label || ''
-  const t = title || ''
-  const prefix = !atRoot && t && l.toLowerCase().indexOf(t.toLowerCase()) < 0
-  return 'Hold again to ' + (prefix ? t + ' · ' + l : l)
-}

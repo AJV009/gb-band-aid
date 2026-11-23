@@ -1,0 +1,154 @@
+// Folder page on a stubbed device: after build() nothing may be created or deleted, the bar only changes through
+// setProperty, and no timer is ever stopped from inside its own callback.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+const dev = { locked: false, widgets: [], timers: new Map(), nextId: 1, inTimer: 0, selfStops: 0, vib: [], pressed: [], layerY: 0 }
+let clock = 10000
+const realNow = Date.now
+
+function widget(type, opts) {
+  const w = { type, opts, props: [], on: {}, kids: [] }
+  w.setProperty = (k, v) => w.props.push([k, v])
+  w.addEventListener = (ev, cb) => { w.on[ev] = cb }
+  w.createWidget = (t, o) => { const c = create(t, o); w.kids.push(c); return c }
+  return w
+}
+function create(type, opts) {
+  if (dev.locked) throw new Error('createWidget after build: ' + type)
+  const w = widget(type, opts)
+  dev.widgets.push(w)
+  return w
+}
+
+function install() {
+  const names = ['GROUP', 'FILL_RECT', 'STROKE_RECT', 'IMG', 'TEXT', 'BUTTON']
+  globalThis.hmUI = {
+    widget: Object.fromEntries(names.map((n) => [n, n])),
+    prop: { MORE: 'MORE', VISIBLE: 'VISIBLE', TEXT: 'TEXT' },
+    event: { CLICK_DOWN: 'down', CLICK_UP: 'up', MOVE: 'move' },
+    align: { CENTER_H: 1, CENTER_V: 2, LEFT: 3, TOP: 4 },
+    text_style: { WRAP: 1, ELLIPSIS: 2 },
+    createWidget: create,
+    deleteWidget: () => { throw new Error('deleteWidget on the folder page') },
+    getTextLayout: (t) => { if (dev.locked) throw new Error('text measured after build'); return { height: 20 * Math.ceil(t.length / 9) } },
+    setStatusBarVisible: () => {},
+    showToast: () => { throw new Error('popup (toast) on the folder page') },
+  }
+  globalThis.hmApp = { getLayerY: () => dev.layerY, gotoPage: () => {}, reloadPage: () => {}, goBack: () => {}, registerKeyEvent: () => {} }
+  globalThis.hmSensor = { id: { VIBRATE: 1 }, createSensor: () => ({ stop() {}, start() { dev.vib.push(this.scene) } }) }
+  globalThis.timer = {
+    createTimer(delay, period, cb) { const id = dev.nextId++; dev.timers.set(id, { at: clock + delay, period, cb }); return id },
+    stopTimer(id) { if (id === dev.inTimer) dev.selfStops++; dev.timers.delete(id) },
+  }
+  const tree = { version: 1, press: 'hold2', root: { id: 'r', label: 'Home', kind: 'folder', layout: 'tiles', children: [
+    { id: 'a', label: 'Lock', kind: 'action', icon: 'lock' },
+    { id: 'b', label: 'Open the very long garage door', kind: 'action', risky: true },
+    { id: 'f', label: 'More', kind: 'folder', children: [] },
+    { id: 'l', label: 'Note', kind: 'label' },
+  ] } }
+  const session = { tree, pending: null, status: () => 'ok', style: () => 'hold2', press: (id) => { dev.pressed.push(id); return 1 } }
+  const g = { session, pendingBack: 0 }
+  globalThis.getApp = () => ({ _options: { globalData: g } })
+  globalThis.Page = (def) => { dev.def = def }
+  Date.now = () => clock
+}
+
+/** Moves the clock in 10 ms steps, running due timers (one-shots are dropped after they run, like an expiry). */
+function advance(ms) {
+  const end = clock + ms
+  while (clock < end) {
+    clock += 10
+    for (const [id, t] of [...dev.timers]) {
+      if (!dev.timers.has(id) || t.at > clock) continue
+      if (t.period) t.at += t.period; else dev.timers.delete(id)
+      dev.inTimer = id
+      try { t.cb() } finally { dev.inTimer = 0 }
+    }
+  }
+}
+
+const repeating = () => [...dev.timers.values()].filter((t) => t.period).length
+const shown = (bar) => { const v = bar.props.filter((p) => p[0] === 'VISIBLE'); return v.length ? v[v.length - 1][1] : true }
+const lastMore = (bar) => bar.props.filter((p) => p[0] === 'MORE').pop()[1]
+
+test('folder page: build once, then a full hold2 press, a scroll, a timeout and exit with no create/delete', async () => {
+  install()
+  await import('../page/index.js')
+  const page = Object.assign({}, dev.def)
+  page.onInit(JSON.stringify({}))
+  page.build()
+  const groups = dev.widgets.filter((w) => w.type === 'GROUP')
+  assert.equal(groups.length, 4)
+  const tile = (i) => {
+    const k = groups[i].kids
+    return { hit: k[k.length - 1], bar: k.find((w) => w.type === 'FILL_RECT' && w.opts.h === 5), label: k.find((w) => w.type === 'TEXT') }
+  }
+  const A = tile(0), B = tile(1)
+  assert.equal(A.hit.type, 'IMG')
+  assert.equal(A.hit.opts.src, undefined, 'touch layer is an IMG without src')
+  assert.ok(A.bar && B.bar, 'actions carry a bar')
+  assert.equal(tile(2).bar, undefined, 'folders do not')
+  assert.equal(tile(3).hit.type, 'TEXT', 'label items get no touch layer')
+  assert.equal(shown(A.bar), false, 'bars start hidden')
+  assert.equal(dev.widgets.filter((w) => w.type === 'IMG' && w.opts.src && w.opts.src.startsWith('hit_')).length, 0)
+  dev.locked = true
+  advance(1100) // page cool-down
+
+  // hold1: hidden before 120 ms, white full bar on arming, one short buzz, tick stops on lift
+  A.hit.on.down({ x: 40, y: 80 })
+  advance(100)
+  assert.equal(shown(A.bar), false)
+  advance(100)
+  assert.equal(shown(A.bar), true)
+  assert.equal(lastMore(A.bar).color, 0xffffff)
+  advance(600)
+  assert.deepEqual(lastMore(A.bar), { x: 8, y: 82, w: 76, h: 5, radius: 2, color: 0xffffff })
+  assert.deepEqual(dev.vib, [24])
+  A.hit.on.up({ x: 40, y: 80 })
+  assert.equal(repeating(), 0, 'no tick while armed and lifted')
+  assert.equal(dev.timers.size, 1, 'only the ARM one-shot')
+  // hold2: red refill, fires, label shows "..."
+  advance(500)
+  A.hit.on.down({ x: 41, y: 80 })
+  advance(300)
+  assert.equal(lastMore(A.bar).color, 0xfe394e)
+  advance(500)
+  assert.deepEqual(dev.pressed, ['a'])
+  assert.equal(shown(A.bar), false)
+  assert.deepEqual(A.label.props.pop(), ['TEXT', '...'])
+  A.hit.on.up({ x: 41, y: 80 })
+  advance(100)
+  assert.equal(dev.timers.size, 0)
+
+  // a scroll that starts on a tile: never shows the bar, the idle tick is reaped
+  dev.pressed.length = 0
+  B.hit.on.down({ x: 120, y: 80 })
+  advance(50)
+  dev.layerY = -30
+  advance(100)
+  assert.equal(shown(B.bar), false)
+  advance(50)
+  assert.equal(dev.timers.size, 0, 'dead tick stopped by the reaper, not by itself')
+  for (let i = 0; i < 20; i++) B.hit.on.move({ x: 120, y: 80 - i * 5 })
+  dev.layerY = 0
+
+  // ARM timeout: armed tile goes idle after 4 s
+  B.hit.on.down({ x: 120, y: 80 })
+  advance(800)
+  B.hit.on.up({ x: 120, y: 80 })
+  advance(4100)
+  assert.equal(shown(B.bar), false)
+  assert.equal(dev.timers.size, 0)
+  assert.deepEqual(dev.pressed, [])
+
+  // DOWN on another tile cancels the armed one; exit stops every timer
+  A.hit.on.down({ x: 40, y: 80 }); advance(800); A.hit.on.up({ x: 40, y: 80 })
+  B.hit.on.down({ x: 120, y: 80 })
+  assert.equal(shown(A.bar), false)
+  advance(200)
+  page.onDestroy()
+  assert.equal(dev.timers.size, 0)
+  assert.equal(dev.selfStops, 0, 'no timer stopped from inside its own callback')
+  Date.now = realNow
+})
