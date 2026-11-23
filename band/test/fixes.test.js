@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { movedTooFar, resultBody } from '../lib/layout.js'
-import { ICON_NAMES, USER_ICONS } from '../lib/icons.js'
+import { ICON_NAMES, USER_ICONS, iconSizes, iconSrc } from '../lib/icons.js'
 
 const BAND = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -24,8 +24,12 @@ test('resultBody: no leading blank line when the title is empty', () => {
   assert.equal(resultBody({}), '')
 })
 
-test('every icon has 24, 48 and 64 px PNGs', () => {
-  for (const n of ICON_NAMES) for (const s of [24, 48, 64]) assert.ok(existsSync(join(BAND, 'assets/band7', `i_${n}_${s}.png`)), `${n} ${s}`)
+test('assets: exactly the icon sizes iconSrc can name, the app icon, and no touch-layer PNGs', () => {
+  const want = new Set(['icon.png'])
+  for (const n of ICON_NAMES) for (const s of iconSizes(n)) want.add(iconSrc(n, s))
+  const have = new Set(readdirSync(join(BAND, 'assets/band7')))
+  assert.deepEqual([...have].sort(), [...want].sort())
+  for (const n of USER_ICONS.concat(['folder'])) for (const s of [24, 48]) assert.ok(have.has(`i_${n}_${s}.png`), `${n} ${s}`)
 })
 
 test('user icon set: old ids stay, new vehicle ids present, no bare car', () => {

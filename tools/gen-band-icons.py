@@ -2,7 +2,7 @@
 """Generates the Band-Aid icon set from tools/icons/icons.json + tools/icons/svg/ (Tabler Icons, MIT).
 
 Writes, white on transparent:
-  band/assets/band7/i_<id>_<24|48|64>.png   (band app), icon.png (round app icon), hit_<w>x<h>.png (touch layers)
+  band/assets/band7/i_<id>_<size>.png   (band app: only the sizes the band draws, see SIZES), icon.png (round app icon)
   android/app/src/main/res/drawable-nodpi/bi_<id>.png   (64 px, phone: user icons only)
 and rewrites the USER_ICONS / UI_ICONS lists in band/lib/icons.js to match icons.json.
 Needs cairosvg (use a temporary uv venv). Usage: python3 tools/gen-band-icons.py [--sheet out.png]
@@ -13,13 +13,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(HERE, 'icons'))
 import app_icon  # noqa: E402
-import hit_png  # noqa: E402
 import cairosvg  # noqa: E402
 
 BAND = os.path.join(ROOT, 'band', 'assets', 'band7')
 RES = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi')
 # Stroke width in the 24-unit grid: Tabler's 2 is too thin for a 48 px band glyph.
 STROKE = {24: 2.3, 48: 2.4, 64: 2.4}
+# Sizes shipped per icon id; keep in step with SPECIAL_SIZES / DEFAULT_SIZES in band/lib/icons.js.
+SIZES = {'chevron': (24,), 'check': (64,), 'cross': (64,)}
+DEFAULT_SIZES = (24, 48)
 BADGE_STROKE = 1.9  # effective stroke of a badge (it is drawn small)
 BASE = 0.8    # base glyph scale when a badge is present (top-left)
 BADGE = 0.6  # badge scale, lower-right corner
@@ -85,14 +87,16 @@ def main():
     icons = json.load(open(os.path.join(HERE, 'icons', 'icons.json')))['icons']
     os.makedirs(BAND, exist_ok=True)
     os.makedirs(RES, exist_ok=True)
+    for f in os.listdir(BAND):  # stale icon sizes and old touch-layer PNGs go first
+        if re.match(r'(i_.+_\d+|hit_\d+x\d+)\.png$', f):
+            os.remove(os.path.join(BAND, f))
     for ic in icons:
-        for size in (24, 48, 64):
+        for size in SIZES.get(ic['id'], DEFAULT_SIZES):
             open(os.path.join(BAND, f"i_{ic['id']}_{size}.png"), 'wb').write(png(ic['src'], size))
         if ic.get('user'):
             open(os.path.join(RES, f"bi_{ic['id']}.png"), 'wb').write(png(ic['src'], 64))
     update_icons_js([i['id'] for i in icons if i.get('user')], [i['id'] for i in icons if not i.get('user')])
     app_icon.write_app_icon(os.path.join(BAND, 'icon.png'))
-    hit_png.write_hit_pngs(BAND)
     if '--sheet' in sys.argv:
         sheet(icons, sys.argv[sys.argv.index('--sheet') + 1])
 

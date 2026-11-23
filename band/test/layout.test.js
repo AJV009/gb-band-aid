@@ -46,9 +46,14 @@ test('bgColor: the item colour as background, default row colour otherwise', () 
   assert.equal(bgColor({}), 0x1f1f20)
 })
 
-test('iconSrc maps known names to sized files, unknown to null', () => {
+test('iconSrc maps known names to shipped sizes, anything else to null', () => {
   assert.equal(iconSrc('power', 24), 'i_power_24.png')
   assert.equal(iconSrc('Lock', 48), 'i_lock_48.png')
+  assert.equal(iconSrc('lock', 64), null)
+  assert.equal(iconSrc('chevron', 24), 'i_chevron_24.png')
+  assert.equal(iconSrc('chevron', 48), null)
+  assert.equal(iconSrc('check', 64), 'i_check_64.png')
+  assert.equal(iconSrc('cross', 48), null)
   assert.equal(iconSrc('nonsense', 24), null)
   assert.equal(iconSrc(null, 24), null)
 })
