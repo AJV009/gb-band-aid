@@ -37,6 +37,7 @@ def recode_image(name, body, img, stats):
     """RLE copy of image [body] when img = {levels, small} and it is a zeus TGA; logs (name, before, after, alpha error)."""
     new = band_tga.to_rle(body, img['levels'], img['small'])
     if new is None:
+        print(f'warning: {name} kept as zeus wrote it (not a TGA, or > 256 colours)', file=sys.stderr)
         return body
     err = band_tga.max_alpha_error(body, new)
     limit = 0 if not img['levels'] else (255 // (img['levels'] - 1)) // 2 + 1
