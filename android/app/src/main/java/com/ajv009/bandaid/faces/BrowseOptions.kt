@@ -4,7 +4,13 @@ import org.json.JSONArray
 
 /** What Browse sorts by; [field] is the `orderBy` value of the search API. */
 enum class SortBy(val field: String, val label: String) {
-    LAST_UPDATED("last_updated", "Last updated"), NAME("app_name", "Name"), PUBLISHER("publisher_name", "Publisher"),
+    LAST_UPDATED("last_updated", "Last updated"), NAME("app_name", "Name"), PUBLISHER("publisher_name", "Publisher");
+
+    /** Text of the direction button for the current order: "Newest first" / "Oldest first" by date, "Z→A" / "A→Z" by text. */
+    fun directionLabel(desc: Boolean): String = when {
+        this == LAST_UPDATED -> if (desc) "Newest first" else "Oldest first"
+        else -> if (desc) "Z\u2192A" else "A\u2192Z"
+    }
 }
 
 /** One store category (`label` and its id as sent in the search body). */

@@ -3,7 +3,10 @@ package com.ajv009.bandaid.faces
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,19 +160,55 @@ class FacesHub(
 
     private fun publish(id: Int, info: FaceInfo) = infoFlow.update { it + (id to info) }
 
+    private class Download(val job: Deferred<File?>, var waiters: Int = 0)
+
+    private val downloads = HashMap<Int, Download>()
+    private val epochFlow = MutableStateFlow(0)
+    private var retry: Job? = null
+
+    /** Counts up each time an image back-off has ended; tiles that lack a preview key on it to try again. */
+    val imageEpoch: StateFlow<Int> = epochFlow
+
     /**
      * The preview of [face] from the cache or the store; null when it cannot be had. A failed download is not repeated for an
      * hour. [forBand] keeps the file with the app's data (faces on the band), else in the cache folder (browsing).
+     * Callers asking for the same release share one download; it is dropped when the last of them is cancelled (tile scrolled away).
      */
     suspend fun preview(face: ZeppFace, forBand: Boolean = false): File? {
+        cache.preview(face.releaseId)?.let { return it }
+        val d = synchronized(downloads) {
+            downloads.getOrPut(face.releaseId) { Download(scope.async(start = CoroutineStart.LAZY) { download(face, forBand) }) }.also { it.waiters++ }
+        }
+        d.job.start()
+        try {
+            return d.job.await()
+        } finally {
+            synchronized(downloads) {
+                if (--d.waiters == 0) { if (!d.job.isCompleted) d.job.cancel(); downloads.remove(face.releaseId, d) }
+            }
+        }
+    }
+
+    private suspend fun download(face: ZeppFace, forBand: Boolean): File? {
         cache.preview(face.releaseId)?.let { return it }
         if (cache.previewFailed(face.releaseId)) return null
         return try {
             cache.putPreview(face.releaseId, images.fetch(face), forBand)
         } catch (e: RateLimitedException) {
-            messageFlow.value = RATE_LIMITED; null
+            messageFlow.value = RATE_LIMITED; scheduleRetry(); null
         } catch (e: IOException) {
             cache.putPreviewFailed(face.releaseId); null
+        }
+    }
+
+    /** When the image back-off ends: bump [imageEpoch], clear the rate-limit message and look up what is still missing. */
+    private fun scheduleRetry() {
+        if (retry?.isActive == true) return
+        retry = scope.launch {
+            delay(images.remainingMs + 100)
+            if (messageFlow.value == RATE_LIMITED && !client.blocked) messageFlow.value = null
+            epochFlow.update { it + 1 }
+            listingFlow.value?.let { enqueue(it) }
         }
     }
 

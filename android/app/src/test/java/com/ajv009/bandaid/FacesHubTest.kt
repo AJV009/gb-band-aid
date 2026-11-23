@@ -1,6 +1,7 @@
 package com.ajv009.bandaid
 
 import com.ajv009.bandaid.faces.BrowseModel
+import com.ajv009.bandaid.faces.Cancel
 import com.ajv009.bandaid.faces.FaceCache
 import com.ajv009.bandaid.faces.FaceCommands
 import com.ajv009.bandaid.faces.FaceListing
@@ -32,7 +33,7 @@ private val PNG = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(
 /** Scripted network: [code] answers every call, [calls] lists the URLs asked, [delayMs] makes each call slow. */
 private class FakeNet(var code: Int = 200, var delayMs: Long = 0, var retryAfter: Int = 0, var unknown: Boolean = false) : ZeppNet {
     val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
-    override fun get(url: String, maxBytes: Int): NetReply {
+    override fun get(url: String, maxBytes: Int, cancel: Cancel?): NetReply {
         calls += url
         if (delayMs > 0) Thread.sleep(delayMs)
         val body = when {

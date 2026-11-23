@@ -26,12 +26,14 @@ class BrowseModel(
     private val flow = MutableStateFlow(BrowseState(options = SearchOptions.decode(store?.saved)))
     private var job: Job? = null
     private var catJob: Job? = null
+    private var attempted = false
 
     /** The screen state. */
     val state: StateFlow<BrowseState> = flow
 
     /** Loads page [page] of [query]; a load that fails keeps the previous items and page. */
     fun load(query: String, page: Int = 1) {
+        attempted = true
         job?.cancel()
         flow.update { it.copy(loading = true, error = null) }
         val opts = flow.value.options
@@ -47,29 +49,30 @@ class BrowseModel(
         }
     }
 
-    /** Takes new sort / filter [options], remembers them and reloads page 1 of the current search. */
-    fun setOptions(options: SearchOptions) {
+    /** Takes new sort / filter [options], remembers them and reloads page 1 of the search for [query] (the text in the search box). */
+    fun setOptions(options: SearchOptions, query: String = flow.value.query) {
         if (options == flow.value.options) return
         store?.saved = options.encode()
         flow.update { it.copy(options = options) }
-        load(flow.value.query, 1)
+        load(query, 1)
     }
 
-    /** Loads the first page (and the category list) if nothing has been shown yet. */
+    /** Loads the first page (and the category list) the first time, or again after a failed load; an empty result is not asked again. */
     fun ensureLoaded() {
         if (flow.value.categories.isEmpty()) loadCategories()
-        if (flow.value.items.isEmpty() && !flow.value.loading) load(flow.value.query, flow.value.page)
+        if (!flow.value.loading && (!attempted || flow.value.error != null)) load(flow.value.query, flow.value.page)
     }
 
     private fun loadCategories() {
         if (catJob?.isActive == true) return
         catJob = scope.launch {
-            val text = cache?.categories() ?: try {
-                client.categoriesText().also { cache?.putCategories(it) }
-            } catch (e: IOException) {
-                return@launch // the filter just stays hidden
+            var list = cache?.categories()?.let(CategoryJson::parse).orEmpty() // an unreadable saved list counts as none
+            if (list.isEmpty()) {
+                val text = try { client.categoriesText() } catch (e: IOException) { return@launch } // the filter just stays hidden
+                list = CategoryJson.parse(text)
+                if (list.isNotEmpty()) cache?.putCategories(text)
             }
-            flow.update { it.copy(categories = CategoryJson.parse(text)) }
+            flow.update { it.copy(categories = list) }
         }
     }
 

@@ -60,10 +60,19 @@ class FaceCache(private val dir: File, private val browseDir: File = File(dir, "
 
     private fun stamp(f: File) = write(f, clock().toString().toByteArray())
 
+    /** Writes through a uniquely named temp file and an atomic rename, so readers never see a partial file and writers never share a temp file. */
     private fun write(file: File, bytes: ByteArray) {
-        val tmp = File(file.path + ".tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(file)) { file.writeBytes(bytes); tmp.delete() }
+        val tmp = File.createTempFile(file.name + ".", ".tmp", file.parentFile)
+        try {
+            tmp.writeBytes(bytes)
+            try {
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            tmp.delete()
+        }
     }
 
     companion object {

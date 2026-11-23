@@ -1,6 +1,7 @@
 package com.ajv009.bandaid
 
 import com.ajv009.bandaid.faces.BrowseModel
+import com.ajv009.bandaid.faces.Cancel
 import com.ajv009.bandaid.faces.CategoryJson
 import com.ajv009.bandaid.faces.ImageLoader
 import com.ajv009.bandaid.faces.NetReply
@@ -36,7 +37,7 @@ private class ScriptNet(var imageCode: Int = 200, var apiCode: Int = 200, val im
     private val running = AtomicInteger()
     @Volatile var maxRunning = 0
 
-    override fun get(url: String, maxBytes: Int): NetReply {
+    override fun get(url: String, maxBytes: Int, cancel: Cancel?): NetReply {
         urls += url
         if (".png" in url) {
             val n = running.incrementAndGet(); maxRunning = maxOf(maxRunning, n)

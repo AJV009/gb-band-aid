@@ -39,10 +39,11 @@ fun FaceDetail(hub: FacesHub, face: ZeppFace) {
     val scope = rememberCoroutineScope()
     var full by remember { mutableStateOf(face) }
     var status by remember { mutableStateOf<String?>(null) }
+    val epoch by hub.imageEpoch.collectAsStateWithLifecycle()
     val hubMessage by hub.message.collectAsStateWithLifecycle()
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(face) { full = hub.detail(face) }
-    val shot by rememberPreview(face.releaseId) { hub.preview(face) }
+    val shot by rememberPreview(face.releaseId to epoch) { hub.preview(face) }
     Page {
         Text(full.name, style = MaterialTheme.typography.titleMedium)
         Box(Modifier.width(200.dp)) {

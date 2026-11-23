@@ -38,6 +38,7 @@ import com.ajv009.bandaid.ui.Hint
 fun BrowseScreen(hub: FacesHub, model: BrowseModel, onOpen: (ZeppFace) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(state.query) }
+    val epoch by hub.imageEpoch.collectAsStateWithLifecycle()
     val hubMessage by hub.message.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.ensureLoaded() }
     LazyVerticalGrid(
@@ -51,13 +52,13 @@ fun BrowseScreen(hub: FacesHub, model: BrowseModel, onOpen: (ZeppFace) -> Unit) 
                 keyboardActions = KeyboardActions(onSearch = { model.load(query, 1) }),
             )
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { BrowseOptionsBar(state.options, state.categories, model::setOptions) }
+        item(span = { GridItemSpan(maxLineSpan) }) { BrowseOptionsBar(state.options, state.categories) { model.setOptions(it, query) } }
         hubMessage?.let { m -> item(span = { GridItemSpan(maxLineSpan) }) { Hint(m) } }
         state.error?.let { e -> if (e != hubMessage) item(span = { GridItemSpan(maxLineSpan) }) { Hint(e) } }
         if (state.loading) item(span = { GridItemSpan(maxLineSpan) }) { Hint("Loading...") }
         else if (state.items.isEmpty() && state.error == null) item(span = { GridItemSpan(maxLineSpan) }) { Hint("No faces found.") }
         items(state.items, key = { "${it.targetId}:${it.appId}:${it.deviceSource}" }) { f ->
-            val shot by rememberPreview(f.releaseId) { hub.preview(f) }
+            val shot by rememberPreview(f.releaseId to epoch) { hub.preview(f) }
             FaceTile(f.name, f.publisher, f.name, shot, 0, highlighted = false, onClick = { onOpen(f) })
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
