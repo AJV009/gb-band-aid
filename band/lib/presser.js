@@ -49,8 +49,10 @@ export class Presser {
     this.syncTimers()
   }
 
+  /** Folder layer: a tap opens it. A move / up while a press runs (finger slid over from an action) goes to the flow. */
   folderTouch(kind, item, info) {
     if (kind === 'down') { this.apply(this.flow.reset()); this.tap = info || {}; return }
+    if (this.flow.state !== 'idle') this.apply(kind === 'move' ? this.flow.move(info) : this.flow.up(Date.now(), info))
     if (kind === 'move') { if (this.tap && movedTooFar(this.tap, info)) this.tap = null; return }
     const ok = this.tap && !movedTooFar(this.tap, info)
     this.tap = null

@@ -187,5 +187,23 @@ test('no timer is created after a fire or a scroll cancel; the next touch stops 
   page.onDestroy()
   assert.equal(dev.timers.size, 0)
   assert.equal(dev.selfStops, 0)
+})
+
+test('a slide from an action onto a folder tile cancels the hold; an UP on the folder counts as the lift', async () => {
+  const { tile } = await fresh()
+  const A = tile(0), F = tile(2)
+  A.hit.on.down({ x: 40, y: 80 }); advance(300)
+  assert.equal(shown(A.bar), true)
+  F.hit.on.move({ x: 40, y: 140 })
+  assert.equal(shown(A.bar), false)
+  F.hit.on.up({ x: 40, y: 140 })
+  assert.equal(dev.timers.size, 0)
+  advance(1000)
+  assert.deepEqual(dev.pressed, [])
+  A.hit.on.down({ x: 40, y: 80 }); advance(800)
+  F.hit.on.up({ x: 42, y: 81 })
+  assert.equal(dev.timers.size, 1, 'lifted: only the ARM one-shot remains')
+  A.hit.on.down({ x: 40, y: 80 }); advance(800)
+  assert.deepEqual(dev.pressed, ['a'])
   Date.now = realNow
 })
