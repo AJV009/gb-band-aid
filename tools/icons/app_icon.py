@@ -1,4 +1,4 @@
-"""The round Band-Aid app icon (band/assets/band7/icon.png): blue tile, white tap glyph. Stdlib only."""
+"""The round Band-Aid app icon (band/assets/band7/icon.png): graphite tile, white band-with-rays glyph. Stdlib only."""
 import math, struct, zlib
 
 SS = 4  # supersampling per axis
@@ -12,26 +12,29 @@ def seg(x, y, a, b, r):
     return math.hypot(x - ax - t * dx, y - ay - t * dy) <= r
 
 
-def poly(x, y, pts):
-    inside = False
-    for i in range(len(pts)):
-        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % len(pts)]
-        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
-            inside = not inside
-    return inside
-
-
 def app_icon(x, y):
     """Round tile, like the band's system app icons."""
     return math.hypot(x - .5, y - .5) <= .48
 
 
-def tap_glyph(x, y):
-    """Pointer arrow with three click rays: 'press a button'."""
-    x, y = x + .06, y + .04
-    return poly(x, y, [(.4, .3), (.4, .86), (.52, .74), (.61, .93), (.7, .89), (.61, .7), (.78, .7)]) \
-        or seg(x, y, (.4, .06), (.4, .17), .045) or seg(x, y, (.12, .3), (.23, .3), .045) \
-        or seg(x, y, (.17, .1), (.25, .18), .045)
+TILE = (0x3a, 0x3a, 0x3e)  # graphite
+HALF = 1.05  # half stroke width, in the glyph's 24-unit grid
+RAYS = [((9.5, 6.5), (9.5, 2.5)), ((14.5, 6.5), (14.5, 2.5)), ((9.5, 17.5), (9.5, 21.5)), ((14.5, 17.5), (14.5, 21.5)),
+        ((19.5, 9.5), (21.5, 8.5)), ((19.8, 12), (22, 12)), ((19.5, 14.5), (21.5, 15.5)),
+        ((4.5, 9.5), (2.5, 8.5)), ((4.2, 12), (2, 12)), ((4.5, 14.5), (2.5, 15.5))]
+
+
+def round_rect_edge(u, v, cx, cy, hw, hh, r):
+    """True if (u, v) lies on the outline of a rounded rectangle (stroke HALF)."""
+    qx, qy = abs(u - cx) - hw + r, abs(v - cy) - hh + r
+    d = math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
+    return abs(d) <= HALF
+
+
+def band_glyph(x, y):
+    """The band (screen plus strap ends) sending signal rays both ways. x, y in tile units 0..1."""
+    u, v = (x - .2) / .6 * 24, (y - .2) / .6 * 24  # glyph fills the middle 60 % of the tile
+    return round_rect_edge(u, v, 12, 12, 4.5, 5.5, 3) or any(seg(u, v, a, b, HALF) for a, b in RAYS)
 
 
 def write_png(path, rows):
@@ -46,14 +49,13 @@ def write_png(path, rows):
 
 
 def write_app_icon(path):
-    """96x96 round blue tile, white tap glyph (blue is baked in, so RGBA is built by hand)."""
+    """96x96 round graphite tile, white glyph (the tile colour is baked in, so RGBA is built by hand)."""
     rows = []
     for py in range(96):
         row = bytearray()
         for px in range(96):
             tile = sum(app_icon((px + (i + .5) / SS) / 96, (py + (j + .5) / SS) / 96) for i in range(SS) for j in range(SS)) / (SS * SS)
-            g = sum(tap_glyph(.5 + ((px + (i + .5) / SS) / 96 - .5) * 1.6, .5 + ((py + (j + .5) / SS) / 96 - .5) * 1.6) for i in range(SS) for j in range(SS)) / (SS * SS)
-            r = round(0xff * g); gg = round((0x61 * (1 - g)) + 0xff * g); b = round(0xfe * (1 - g) + 0xff * g)
-            row += bytes((r, gg, b, round(255 * tile)))
+            g = sum(band_glyph((px + (i + .5) / SS) / 96, (py + (j + .5) / SS) / 96) for i in range(SS) for j in range(SS)) / (SS * SS)
+            row += bytes([round(c * (1 - g) + 0xff * g) for c in TILE] + [round(255 * tile)])
         rows.append(bytes(row))
     write_png(path, rows)
