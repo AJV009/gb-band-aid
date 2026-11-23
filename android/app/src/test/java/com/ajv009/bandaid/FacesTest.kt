@@ -49,10 +49,11 @@ class FacesTest {
     @Test fun builtinIdsAreRecognisedAndNotDeletable() {
         for (id in 0x2CF1..0x2CF8) {
             assertTrue(BuiltinFaces.isBuiltin(id)); assertNotNull(BuiltinFaces.name(id))
-            assertEquals("face_%x".format(id), BuiltinFaces.drawableName(id))
+            assertTrue("bundled preview for $id", com.ajv009.bandaid.ui.faces.builtinDrawable(id) != 0)
         }
         assertEquals("Graphene", BuiltinFaces.name(0x2CF8))
         assertFalse(BuiltinFaces.isBuiltin(0x2CF0)); assertFalse(BuiltinFaces.isBuiltin(0x2CF9))
+        assertEquals(0, com.ajv009.bandaid.ui.faces.builtinDrawable(ON_TIME))
         val l = FaceListing.from("AA", intArrayOf(0x2CF1, ON_TIME), -1, null, null)!!
         assertEquals(listOf(false, true), l.faces.map { it.deletable })
     }

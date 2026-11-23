@@ -85,10 +85,10 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
     val faces = listing?.faces.orEmpty()
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = hub::request, modifier = Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            GridCells.Adaptive(FACE_COLUMN), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(span = { GridItemSpan(2) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
                     Text("On your band", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     message?.let { Hint(it) }
@@ -96,7 +96,7 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
                     OutlinedButton(onClick = onBrowse, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp)) { Text("Browse faces") }
                 }
             }
-            if (faces.isEmpty()) item(span = { GridItemSpan(2) }) {
+            if (faces.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(vertical = 24.dp)) {
                     val (title, hint) = emptyText(link)
                     Text(title, style = MaterialTheme.typography.titleSmall)
@@ -109,7 +109,7 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
                 val shot by rememberPreview(info?.preview) { info?.preview }
                 FaceTile(
                     title = name, subtitle = if (switching == f.id) "Switching..." else if (f.current) "Current" else BuiltinFaces.hex(f.id), placeholder = BuiltinFaces.hex(f.id),
-                    bitmap = shot, drawable = if (BuiltinFaces.isBuiltin(f.id)) drawableId(BuiltinFaces.drawableName(f.id)) else 0,
+                    bitmap = shot, drawable = builtinDrawable(f.id),
                     highlighted = f.current, onClick = { if (!f.current && switching == null) hub.set(f.id) },
                     onLongClick = if (f.deletable) ({ sheetFor = f }) else null,
                 )

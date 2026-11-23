@@ -1,6 +1,6 @@
 package com.ajv009.bandaid.faces
 
-/** The eight faces in the band's firmware: known by name, previewed from bundled art, never deletable. */
+/** The eight faces in the band's firmware: known by name, previewed from bundled art (see ui/faces/FaceTile.kt builtinDrawable), never deletable. */
 object BuiltinFaces {
     private val NAMES = mapOf(
         0x2CF1 to "Big digits", 0x2CF2 to "Outline", 0x2CF3 to "Italic digits", 0x2CF4 to "Shimmer",
@@ -12,9 +12,6 @@ object BuiltinFaces {
 
     /** English name of a built-in face, or null for any other id. */
     fun name(id: Int): String? = NAMES[id]
-
-    /** Name of the bundled drawable holding the preview of [id] (lower-case hex, like `face_2cf1`). */
-    fun drawableName(id: Int): String = "face_%x".format(id)
 
     /** The id as Gadgetbridge shows it, e.g. `0x000F5D6E`. */
     fun hex(id: Int): String = "0x%08X".format(id)

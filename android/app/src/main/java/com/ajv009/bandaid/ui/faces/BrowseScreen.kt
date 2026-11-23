@@ -41,31 +41,31 @@ fun BrowseScreen(hub: FacesHub, model: BrowseModel, onOpen: (ZeppFace) -> Unit) 
     val hubMessage by hub.message.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.ensureLoaded() }
     LazyVerticalGrid(
-        GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        GridCells.Adaptive(FACE_COLUMN), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(span = { GridItemSpan(2) }) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search faces") },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { model.load(query, 1) }),
             )
         }
-        hubMessage?.let { m -> item(span = { GridItemSpan(2) }) { Hint(m) } }
-        state.error?.let { e -> if (e != hubMessage) item(span = { GridItemSpan(2) }) { Hint(e) } }
-        if (state.loading) item(span = { GridItemSpan(2) }) { Hint("Loading...") }
-        else if (state.items.isEmpty() && state.error == null) item(span = { GridItemSpan(2) }) { Hint("No faces found.") }
+        hubMessage?.let { m -> item(span = { GridItemSpan(maxLineSpan) }) { Hint(m) } }
+        state.error?.let { e -> if (e != hubMessage) item(span = { GridItemSpan(maxLineSpan) }) { Hint(e) } }
+        if (state.loading) item(span = { GridItemSpan(maxLineSpan) }) { Hint("Loading...") }
+        else if (state.items.isEmpty() && state.error == null) item(span = { GridItemSpan(maxLineSpan) }) { Hint("No faces found.") }
         items(state.items, key = { "${it.targetId}:${it.appId}:${it.deviceSource}" }) { f ->
             val shot by rememberPreview(f.releaseId) { hub.preview(f) }
             FaceTile(f.name, f.publisher, f.name, shot, 0, highlighted = false, onClick = { onOpen(f) })
         }
-        item(span = { GridItemSpan(2) }) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 Text("Page ${state.page}", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton({ model.load(state.query, state.page - 1) }, Modifier.heightIn(min = 48.dp), enabled = state.page > 1 && !state.loading) { Text("Previous") }
                 OutlinedButton({ model.load(state.query, state.page + 1) }, Modifier.heightIn(min = 48.dp), enabled = state.hasNext && !state.loading) { Text("Next") }
             }
         }
-        item(span = { GridItemSpan(2) }) { Hint("Faces from Zepp Explorer (ze.mmk.pw)") }
+        item(span = { GridItemSpan(maxLineSpan) }) { Hint("Faces from Zepp Explorer (ze.mmk.pw)") }
     }
 }
