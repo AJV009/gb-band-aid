@@ -24,6 +24,7 @@ enum class LinkState { UNKNOWN, OK, NEEDS_ADDRESS, NO_GADGETBRIDGE, NOT_ALLOWED,
 class FacesHub(
     private val commands: FaceCommands,
     private val client: ZeppClient,
+    private val images: ImageLoader,
     private val cache: FaceCache,
     private val scope: CoroutineScope,
     private val answerTimeoutMs: Long = 8_000,
@@ -164,7 +165,7 @@ class FacesHub(
         cache.preview(face.releaseId)?.let { return it }
         if (cache.previewFailed(face.releaseId)) return null
         return try {
-            cache.putPreview(face.releaseId, client.preview(face), forBand)
+            cache.putPreview(face.releaseId, images.fetch(face), forBand)
         } catch (e: RateLimitedException) {
             messageFlow.value = RATE_LIMITED; null
         } catch (e: IOException) {

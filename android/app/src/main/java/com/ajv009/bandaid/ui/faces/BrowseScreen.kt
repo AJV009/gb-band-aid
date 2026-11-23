@@ -51,6 +51,7 @@ fun BrowseScreen(hub: FacesHub, model: BrowseModel, onOpen: (ZeppFace) -> Unit) 
                 keyboardActions = KeyboardActions(onSearch = { model.load(query, 1) }),
             )
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { BrowseOptionsBar(state.options, state.categories, model::setOptions) }
         hubMessage?.let { m -> item(span = { GridItemSpan(maxLineSpan) }) { Hint(m) } }
         state.error?.let { e -> if (e != hubMessage) item(span = { GridItemSpan(maxLineSpan) }) { Hint(e) } }
         if (state.loading) item(span = { GridItemSpan(maxLineSpan) }) { Hint("Loading...") }

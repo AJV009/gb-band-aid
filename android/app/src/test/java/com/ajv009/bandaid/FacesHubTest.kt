@@ -5,6 +5,7 @@ import com.ajv009.bandaid.faces.FaceCache
 import com.ajv009.bandaid.faces.FaceCommands
 import com.ajv009.bandaid.faces.FaceListing
 import com.ajv009.bandaid.faces.FacesHub
+import com.ajv009.bandaid.faces.ImageLoader
 import com.ajv009.bandaid.faces.LinkState
 import com.ajv009.bandaid.faces.NetReply
 import com.ajv009.bandaid.faces.RateLimitedException
@@ -65,7 +66,7 @@ class FacesHubTest {
     private class Rig(net: FakeNet, dir: File, val cmds: FakeCommands = FakeCommands(), debounce: Long = 0, answer: Long = 8_000) {
         val job: Job = SupervisorJob()
         val client = ZeppClient(net, pauseMs = 0)
-        val hub = FacesHub(cmds, client, FaceCache(dir), CoroutineScope(job + Dispatchers.IO), answer, debounce, 50)
+        val hub = FacesHub(cmds, client, ImageLoader(net), FaceCache(dir), CoroutineScope(job + Dispatchers.IO), answer, debounce, 50)
         /** Waits until every launched job has finished. */
         fun settle() = runBlocking {
             while (job.children.any { it.isActive }) { job.children.filter { it.isActive }.forEach { it.join() } }

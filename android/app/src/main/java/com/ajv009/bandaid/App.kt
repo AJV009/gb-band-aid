@@ -16,6 +16,8 @@ import com.ajv009.bandaid.faces.BrowseModel
 import com.ajv009.bandaid.faces.FaceCache
 import com.ajv009.bandaid.faces.FacesHub
 import com.ajv009.bandaid.faces.GbFaces
+import com.ajv009.bandaid.faces.ImageLoader
+import com.ajv009.bandaid.faces.OptionStore
 import com.ajv009.bandaid.faces.UrlZeppNet
 import com.ajv009.bandaid.faces.ZeppClient
 import com.ajv009.bandaid.pipeline.Pipeline
@@ -71,8 +73,14 @@ class App : Application() {
             style = { settings.current.pressStyle })
         zepp = ZeppClient(UrlZeppNet)
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        browse = BrowseModel(zepp, appScope)
-        faces = FacesHub(GbFaces(gb, GbFaces.broadcaster(this)), zepp, FaceCache(filesDir.resolve("faces"), cacheDir.resolve("faces-browse")), appScope)
+        val faceCache = FaceCache(filesDir.resolve("faces"), cacheDir.resolve("faces-browse"))
+        val optionPrefs = getSharedPreferences("browse", Context.MODE_PRIVATE)
+        browse = BrowseModel(zepp, appScope, object : OptionStore {
+            override var saved: String?
+                get() = optionPrefs.getString("options", null)
+                set(v) { optionPrefs.edit().putString("options", v).apply() }
+        }, faceCache)
+        faces = FacesHub(GbFaces(gb, GbFaces.broadcaster(this)), zepp, ImageLoader(UrlZeppNet), faceCache, appScope)
         Thread { gb.register() }.start()
         ReRegisterWorker.schedule(this)
         getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(

@@ -47,6 +47,12 @@ class FaceCache(private val dir: File, private val browseDir: File = File(dir, "
     fun putPreview(releaseId: Int, bytes: ByteArray, forBand: Boolean): File =
         File(if (forBand) previews else browse, "$releaseId.png").also { write(it, bytes) }
 
+    /** The category list text saved less than a day ago, or null. */
+    fun categories(): String? = File(browseDir, "categories.json").takeIf { it.isFile && clock() - it.lastModified() < DAY }?.readText()
+
+    /** Saves the category list text. */
+    fun putCategories(text: String) { browseDir.mkdirs(); File(browseDir, "categories.json").also { write(it, text.toByteArray()); it.setLastModified(clock()) } }
+
     private fun recent(f: File, ttl: Long): Boolean {
         val at = runCatching { f.readText().trim().toLong() }.getOrNull() ?: return false
         return clock() - at < ttl
@@ -62,6 +68,7 @@ class FaceCache(private val dir: File, private val browseDir: File = File(dir, "
 
     companion object {
         const val NOT_FOUND_TTL = 7L * 24 * 3_600_000
+        private const val DAY = 24L * 3_600_000
         const val PREVIEW_RETRY = 3_600_000L
     }
 }
