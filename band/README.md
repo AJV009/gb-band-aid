@@ -15,6 +15,9 @@ python3 ../tools/package-band.py dist/<name>.zab -o band-aid.zab
 
 zeus writes no Band 7 `deviceSource` into the package, and Gadgetbridge matches the band by it.
 `tools/package-band.py` adds the Band 7 sources (254, 253, 252). Always run it before installing.
+It also re-encodes the images in the package as the firmware's own RLE palette TGA (`tools/band_tga.py`, alpha in 16
+steps), 113 KB -> 69 KB on the band. `--no-rle` keeps zeus's images for an A/B test (RLE in a sideloaded app is not yet
+confirmed on the band; the firmware's own apps use it). Tests: `python3 -m unittest discover -s tools -p 'test_*.py'`.
 
 ## Install
 
