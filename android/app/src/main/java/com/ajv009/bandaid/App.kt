@@ -12,7 +12,15 @@ import com.ajv009.bandaid.band.ReRegisterWorker
 import com.ajv009.bandaid.bridge.CallerGuard
 import com.ajv009.bandaid.data.HistoryStore
 import com.ajv009.bandaid.data.Settings
+import com.ajv009.bandaid.faces.FaceCache
+import com.ajv009.bandaid.faces.FacesHub
+import com.ajv009.bandaid.faces.GbFaces
+import com.ajv009.bandaid.faces.UrlZeppNet
+import com.ajv009.bandaid.faces.ZeppClient
 import com.ajv009.bandaid.pipeline.Pipeline
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import com.ajv009.bandaid.tree.TreeStore
 import com.ajv009.bandaid.trigger.PressLog
 import com.ajv009.bandaid.trigger.PressRunner
@@ -35,6 +43,10 @@ class App : Application() {
         private set
     lateinit var bandActivity: BandActivity
         private set
+    lateinit var faces: FacesHub
+        private set
+    lateinit var zepp: ZeppClient
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -54,6 +66,8 @@ class App : Application() {
         },
             loadKey = { keyPrefs.getString("pressKey", null) }, saveKey = { keyPrefs.edit().putString("pressKey", it).apply() },
             style = { settings.current.pressStyle })
+        zepp = ZeppClient(UrlZeppNet)
+        faces = FacesHub(GbFaces(this, gb), zepp, FaceCache(filesDir.resolve("faces")), CoroutineScope(SupervisorJob() + Dispatchers.IO))
         Thread { gb.register() }.start()
         ReRegisterWorker.schedule(this)
         getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(

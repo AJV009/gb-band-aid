@@ -81,6 +81,9 @@ class GbLink(
         if (msg.carriesKey) deliver(all, PayloadCodec.encode(msg.withoutKey().toJson()), device, keepStatus = true)
     }
 
+    /** The first installed Gadgetbridge package the user allowed, or null (where face commands go). */
+    fun allowedPackage(): String? = prefixTargets().firstOrNull(isAllowed)
+
     private fun prefixTargets() = installedPackages().filter { it.startsWith(GB_PREFIX) }.distinct()
 
     private fun broadcast(payload: String?) {

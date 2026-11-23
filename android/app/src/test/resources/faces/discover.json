@@ -1,0 +1,26 @@
+[
+ {
+  "id": 13360,
+  "appId": 125378,
+  "builtinId": 1039400,
+  "releaseId": 12330,
+  "appType": "watch",
+  "publisher": {
+   "id": 1636,
+   "name": "Henrique"
+  },
+  "isFree": true,
+  "isRemoved": false,
+  "category": {
+   "id": 17,
+   "name": "Simplicity"
+  },
+  "name": "ON time",
+  "brief": "",
+  "version": "1.0.6",
+  "iconUrl": "https://ze.mmk.pw/dl/47389/icon12330.png",
+  "releasedAt": "1970-01-01T00:00:00",
+  "deviceSource": 254,
+  "deviceName": "Band 7"
+ }
+]

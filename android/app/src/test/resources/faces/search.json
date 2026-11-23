@@ -1,0 +1,77 @@
+{
+ "items": [
+  {
+   "id": 6433,
+   "appId": 107013,
+   "builtinId": 1006958,
+   "releaseId": 6866,
+   "appType": "watch",
+   "publisher": {
+    "id": 1039,
+    "name": "Zepp Health"
+   },
+   "isFree": true,
+   "isRemoved": false,
+   "category": {
+    "id": 5,
+    "name": "Exciting Moments"
+   },
+   "name": "Pixel",
+   "brief": "",
+   "version": "1.0.6",
+   "iconUrl": "https://ze.mmk.pw/dl/54704/icon6866.png",
+   "releasedAt": "1970-01-01T00:00:00",
+   "deviceSource": 252,
+   "deviceName": "Band 7"
+  },
+  {
+   "id": 6570,
+   "appId": 105998,
+   "builtinId": 1004183,
+   "releaseId": 8793,
+   "appType": "watch",
+   "publisher": {
+    "id": 1039,
+    "name": "Zepp Health"
+   },
+   "isFree": true,
+   "isRemoved": false,
+   "category": {
+    "id": 5,
+    "name": "Exciting Moments"
+   },
+   "name": "Pixel Adventure",
+   "brief": "",
+   "version": "1.0.0",
+   "iconUrl": "/api/v1/app/prepareasset/icon8793.png",
+   "releasedAt": "1970-01-01T00:00:00",
+   "deviceSource": 254,
+   "deviceName": "Band 7"
+  },
+  {
+   "id": 6426,
+   "appId": 111300,
+   "builtinId": 1014909,
+   "releaseId": 12039,
+   "appType": "watch",
+   "publisher": {
+    "id": 1241,
+    "name": "marcelymsouza"
+   },
+   "isFree": true,
+   "isRemoved": false,
+   "category": {
+    "id": 25,
+    "name": "Sense of Technology"
+   },
+   "name": "Pixel Red",
+   "brief": "",
+   "version": "1.0.1",
+   "iconUrl": "/api/v1/app/prepareasset/icon12039.png",
+   "releasedAt": "1970-01-01T00:00:00",
+   "deviceSource": 252,
+   "deviceName": "Band 7"
+  }
+ ],
+ "totalCount": 0
+}

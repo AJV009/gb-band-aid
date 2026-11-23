@@ -54,6 +54,26 @@
             </intent-filter>
         </receiver>
 
+        <!-- Face list from Gadgetbridge after a face command; the sender is checked in code -->
+        <receiver
+            android:name=".faces.FacesReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="nodomain.freeyourgadget.gadgetbridge.action.WATCHFACES" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Hands downloaded face packages to Gadgetbridge's installer -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.faces"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/faces_paths" />
+        </provider>
+
         <!-- Re-register with Gadgetbridge after a reboot or an app update -->
         <receiver
             android:name=".band.BootReceiver"

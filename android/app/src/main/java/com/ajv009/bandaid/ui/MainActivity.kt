@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.ajv009.bandaid.ui.log.LogScreen
 import com.ajv009.bandaid.ui.settings.SetupScreen
 import com.ajv009.bandaid.ui.buttons.ButtonsScreen
+import com.ajv009.bandaid.ui.faces.FacesScreen
 import com.ajv009.bandaid.ui.speech.VoicePart
 import com.ajv009.bandaid.ui.speech.VoiceTab
 import com.ajv009.bandaid.ui.webhook.WebhookPage
@@ -48,6 +50,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     LOG("Log", "Log", Icons.Filled.History),
     BUTTONS("Buttons", "Band buttons", Icons.Filled.TouchApp),
+    FACES("Faces", "Watch faces", Icons.Filled.Watch),
     VOICE("Voice", "Voice", Icons.Filled.GraphicEq),
     SETUP("Setup", "Setup", Icons.Filled.Settings),
 }
@@ -91,6 +94,7 @@ private fun Home() {
         Box(Modifier.padding(padding)) {
             when (tab) {
                 Tab.BUTTONS -> ButtonsScreen()
+                Tab.FACES -> FacesScreen()
                 Tab.VOICE -> VoiceTab(voicePart, { voicePart = it }, webhookPage, { webhookPage = it },
                     openServers = { webhookPage = WebhookPage.MAIN; tab = Tab.SETUP })
                 Tab.LOG -> LogScreen(onOpenSpeech = { voicePart = VoicePart.SPEECH; tab = Tab.VOICE }, onOpenSetup = { tab = Tab.SETUP })
