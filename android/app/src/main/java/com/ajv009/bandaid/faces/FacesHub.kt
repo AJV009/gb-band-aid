@@ -33,6 +33,7 @@ class FacesHub(
     private val answerTimeoutMs: Long = 8_000,
     private val debounceMs: Long = 500,
     private val deleteCheckMs: Long = 2_500,
+    private val guardMs: Long = 3_000,
 ) {
     private val listingFlow = MutableStateFlow<FaceListing?>(null)
     private val infoFlow = MutableStateFlow<Map<Int, FaceInfo>>(emptyMap())
@@ -46,6 +47,14 @@ class FacesHub(
     private var timeout: Job? = null
     private var deleteCheck: Job? = null
     private var deleting: Int? = null
+    private val deletingFlow = MutableStateFlow<Int?>(null)
+    private var previous: Int? = cache.previousCurrent()
+    private var plan: Plan? = null // deleting the face on screen: switch first, then delete
+    private var net: Plan? = null // a delete was sent; the safety net has not looked at the answer yet
+    private var guardFallback: Int? = null
+    private var guardJob: Job? = null
+
+    private class Plan(val id: Int, val fallback: Int)
 
     /** The band's faces, or null before Gadgetbridge answered. */
     val listing: StateFlow<FaceListing?> = listingFlow
@@ -65,16 +74,49 @@ class FacesHub(
     /** The face id asked for but not yet confirmed by Gadgetbridge, or null. */
     val switching: StateFlow<Int?> = switchingFlow
 
+    /** The face id being deleted right now (switching away first, or waiting for the band), or null. */
+    val deletingId: StateFlow<Int?> = deletingFlow
+
+    /** The face the band would switch to before [id] is deleted (null if there is none). */
+    fun fallbackFor(id: Int): Int? = DeletePlan.choose(listingFlow.value, id, previous)
+
     /** Asks Gadgetbridge for the face list. */
     fun request() { if (gate(commands.request())) { refreshingFlow.value = true; armTimeout() } }
 
     /** Asks the band to switch to face [id]; the outline moves only when Gadgetbridge reports the new current face. */
     fun set(id: Int) { if (gate(commands.set(id))) { switchingFlow.value = id; armTimeout() } }
 
-    /** Deletes face [id] from the band; the list updates when Gadgetbridge answers, and [message] says if it did not. */
+    /**
+     * Deletes face [id] from the band. The face on screen is never deleted directly: the band first switches to [fallbackFor] and is
+     * deleted from only once Gadgetbridge reports that face as current (else nothing is deleted and [message] says so).
+     */
     fun delete(id: Int) {
         if (BuiltinFaces.isBuiltin(id)) return
-        if (gate(commands.delete(id))) { deleting = id; armTimeout() }
+        if (listingFlow.value?.currentId != id) return sendDelete(id, fallbackFor(id))
+        val fb = fallbackFor(id) ?: run { messageFlow.value = NO_FALLBACK; return }
+        if (gate(commands.set(fb))) { plan = Plan(id, fb); switchingFlow.value = fb; deletingFlow.value = id; armTimeout() }
+    }
+
+    private fun sendDelete(id: Int, fallback: Int?) {
+        if (!gate(commands.delete(id))) return
+        deleting = id; deletingFlow.value = id; net = Plan(id, fallback ?: -1); armTimeout()
+    }
+
+    private fun advance(l: FaceListing) {
+        plan?.let { p ->
+            if (l.currentId == p.fallback) {
+                plan = null; guardFallback = p.fallback
+                guardJob?.cancel()
+                guardJob = scope.launch { delay(guardMs); guardFallback = null; commands.request() }
+                sendDelete(p.id, p.fallback)
+            } else { switchingFlow.value = p.fallback; armTimeout() }
+        }
+        net?.let { n ->
+            if (l.faces.any { it.id == n.id }) return
+            net = null
+            // The band may report the deleted face or a missing one as current (and show nothing): put it on a real face
+            if (n.fallback != -1 && l.reported != -1 && l.faces.none { it.id == l.reported }) commands.set(n.fallback)
+        }
     }
 
     /** Takes a face list from Gadgetbridge and, after a short pause for the rest of the burst, looks up what is missing. */
@@ -83,7 +125,12 @@ class FacesHub(
         // A partial list may not carry the current face yet; keep the last known one while the ids match
         val l = if (received.currentId == -1 && old != null && old.currentId in received.faces.map { it.id })
             received.copy(faces = received.faces.map { it.copy(current = it.id == old.currentId) }) else received
-        listingFlow.value = l
+        if (old != null && old.currentId != -1 && received.currentId != -1 && received.currentId != old.currentId) {
+            previous = old.currentId; cache.putPreviousCurrent(old.currentId)
+        }
+        // Right after deleting the face on screen the band's own "current" can't be trusted; only our fallback counts
+        val g = guardFallback
+        listingFlow.value = if (g != null && l.currentId != g) l.copy(faces = l.faces.map { it.copy(current = false) }) else l
         timeout?.cancel()
         refreshingFlow.value = false
         switchingFlow.value = null
@@ -92,10 +139,11 @@ class FacesHub(
         deleting?.let { id -> deleteCheck?.cancel(); deleteCheck = scope.launch { delay(deleteCheckMs); checkDeleted(id) } }
         debounce?.cancel()
         debounce = scope.launch { delay(debounceMs); enqueue(listingFlow.value ?: l) }
+        advance(l)
     }
 
     private fun checkDeleted(id: Int) {
-        deleting = null
+        deleting = null; deletingFlow.value = null
         if (listingFlow.value?.faces?.any { it.id == id } == true) messageFlow.value = DELETE_FAILED
     }
 
@@ -116,8 +164,8 @@ class FacesHub(
             delay(answerTimeoutMs)
             refreshingFlow.value = false
             switchingFlow.value = null
-            deleting = null
-            linkFlow.value = LinkState.NO_ANSWER
+            deleting = null; deletingFlow.value = null; net = null
+            if (plan != null) { plan = null; messageFlow.value = SWITCH_FAILED } else linkFlow.value = LinkState.NO_ANSWER
         }
     }
 
@@ -224,6 +272,8 @@ class FacesHub(
     companion object {
         const val RATE_LIMITED = "Too many lookups, try again in a few minutes"
         const val OFFLINE = "Could not reach Zepp Explorer"
+        const val SWITCH_FAILED = "The band didn't switch faces, so nothing was deleted."
+        const val NO_FALLBACK = "There is no other face to switch to."
         const val DELETE_FAILED = "Gadgetbridge didn't delete it. Turn on App management (experimental) in Gadgetbridge's device settings."
     }
 }

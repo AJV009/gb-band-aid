@@ -79,6 +79,8 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
     val message by hub.message.collectAsStateWithLifecycle()
     val link by hub.link.collectAsStateWithLifecycle()
     val switching by hub.switching.collectAsStateWithLifecycle()
+    val deleting by hub.deletingId.collectAsStateWithLifecycle()
+    fun nameOf(f: BandFace) = BuiltinFaces.name(f.id) ?: infos[f.id]?.face?.name ?: f.gbName.ifEmpty { BuiltinFaces.hex(f.id) }
     var sheetFor by remember { mutableStateOf<BandFace?>(null) }
     var confirm by remember { mutableStateOf<BandFace?>(null) }
     LaunchedEffect(Unit) { hub.request() }
@@ -105,12 +107,12 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
             }
             items(faces, key = { it.id }) { f ->
                 val info = infos[f.id]
-                val name = BuiltinFaces.name(f.id) ?: info?.face?.name ?: f.gbName.ifEmpty { BuiltinFaces.hex(f.id) }
+                val name = nameOf(f)
                 val shot by rememberPreview(info?.preview) { info?.preview }
                 FaceTile(
-                    title = name, subtitle = if (switching == f.id) "Switching..." else if (f.current) "Current" else BuiltinFaces.hex(f.id), placeholder = BuiltinFaces.hex(f.id),
+                    title = name, subtitle = if (deleting == f.id && switching == null) "Deleting..." else if (switching == f.id) "Switching..." else if (f.current) "Current" else BuiltinFaces.hex(f.id), placeholder = BuiltinFaces.hex(f.id),
                     bitmap = shot, drawable = builtinDrawable(f.id),
-                    highlighted = f.current, onClick = { if (!f.current && switching == null) hub.set(f.id) },
+                    highlighted = f.current, onClick = { if (!f.current && switching == null && deleting == null) hub.set(f.id) },
                     onLongClick = if (f.deletable) ({ sheetFor = f }) else null,
                 )
             }
@@ -127,11 +129,17 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
         }
     }
     confirm?.let { f ->
-        val name = infos[f.id]?.face?.name ?: f.gbName.ifEmpty { BuiltinFaces.hex(f.id) }
+        val name = nameOf(f)
+        val fallback = if (f.current) hub.fallbackFor(f.id)?.let { id -> faces.firstOrNull { it.id == id } } else null
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("Delete $name?") },
-            text = { Text("It is removed from the band. You can install it again from Browse.") },
+            text = {
+                Text(
+                    if (f.current && fallback != null) "This is your current face. Band-Aid will switch to ${nameOf(fallback)} first, then delete it."
+                    else "It is removed from the band. You can install it again from Browse.",
+                )
+            },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
             confirmButton = { TextButton(onClick = { hub.delete(f.id); confirm = null }) { Text("Delete") } },
         )

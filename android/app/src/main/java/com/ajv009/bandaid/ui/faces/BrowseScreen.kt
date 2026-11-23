@@ -1,7 +1,15 @@
 package com.ajv009.bandaid.ui.faces
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,16 +55,35 @@ fun BrowseScreen(hub: FacesHub, model: BrowseModel, onOpen: (ZeppFace) -> Unit) 
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search faces") },
+                query, { query = it; model.typed(it) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search faces") },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { model.load(query, 1) }),
+                keyboardActions = KeyboardActions(onSearch = { model.search(query) }),
+                trailingIcon = {
+                    Row {
+                        if (query.isNotEmpty()) IconButton({ query = ""; model.search("") }, Modifier.size(48.dp)) { Icon(Icons.Filled.Clear, "Clear search") }
+                        IconButton({ model.search(query) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Search, "Search") }
+                    }
+                },
             )
         }
         item(span = { GridItemSpan(maxLineSpan) }) { BrowseOptionsBar(state.options, state.categories) { model.setOptions(it, query) } }
+        if (state.options.categories.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Filtered: ${state.options.categories.size} categories", style = MaterialTheme.typography.bodySmall)
+                TextButton({ model.setOptions(state.options.copy(categories = emptySet()), query) }, Modifier.heightIn(min = 48.dp)) { Text("Clear") }
+            }
+        }
         hubMessage?.let { m -> item(span = { GridItemSpan(maxLineSpan) }) { Hint(m) } }
         state.error?.let { e -> if (e != hubMessage) item(span = { GridItemSpan(maxLineSpan) }) { Hint(e) } }
         if (state.loading) item(span = { GridItemSpan(maxLineSpan) }) { Hint("Loading...") }
-        else if (state.items.isEmpty() && state.error == null) item(span = { GridItemSpan(maxLineSpan) }) { Hint("No faces found.") }
+        else if (state.items.isEmpty() && state.error == null) item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                Hint(model.emptyText())
+                if (state.options.categories.isNotEmpty() && state.query.isNotBlank()) {
+                    OutlinedButton({ model.setOptions(state.options.copy(categories = emptySet()), query) }, Modifier.heightIn(min = 48.dp)) { Text("Search all categories") }
+                }
+            }
+        }
         items(state.items, key = { "${it.targetId}:${it.appId}:${it.deviceSource}" }) { f ->
             val shot by rememberPreview(f.releaseId to epoch) { hub.preview(f) }
             FaceTile(f.name, f.publisher, f.name, shot, 0, highlighted = false, onClick = { onOpen(f) })

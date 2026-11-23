@@ -47,6 +47,12 @@ class FaceCache(private val dir: File, private val browseDir: File = File(dir, "
     fun putPreview(releaseId: Int, bytes: ByteArray, forBand: Boolean): File =
         File(if (forBand) previews else browse, "$releaseId.png").also { write(it, bytes) }
 
+    /** The face that was current before the current one (persisted), or null. */
+    fun previousCurrent(): Int? = runCatching { File(dir, "previous-current").readText().trim().toInt() }.getOrNull()
+
+    /** Remembers [id] as the previously current face. */
+    fun putPreviousCurrent(id: Int) { dir.mkdirs(); write(File(dir, "previous-current"), id.toString().toByteArray()) }
+
     /** The category list text saved less than a day ago, or null. */
     fun categories(): String? = File(browseDir, "categories.json").takeIf { it.isFile && clock() - it.lastModified() < DAY }?.readText()
 

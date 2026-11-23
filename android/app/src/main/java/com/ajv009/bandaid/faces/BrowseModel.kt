@@ -3,6 +3,7 @@ package com.ajv009.bandaid.faces
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -21,12 +22,14 @@ data class BrowseState(
 /** Search, sort, category filter and paging over Zepp Explorer's free Band 7 faces; one search at a time, the last one wins. Lives as long as the app. */
 class BrowseModel(
     private val client: ZeppClient, private val scope: CoroutineScope,
-    private val store: OptionStore? = null, private val cache: FaceCache? = null,
+    private val store: OptionStore? = null, private val cache: FaceCache? = null, private val typeDebounceMs: Long = 1_000,
 ) {
     private val flow = MutableStateFlow(BrowseState(options = SearchOptions.decode(store?.saved)))
     private var job: Job? = null
     private var catJob: Job? = null
     private var attempted = false
+    private var typing: Job? = null
+    private var inFlight: Triple<String, Int, SearchOptions>? = null
 
     /** The screen state. */
     val state: StateFlow<BrowseState> = flow
@@ -37,6 +40,7 @@ class BrowseModel(
         job?.cancel()
         flow.update { it.copy(loading = true, error = null) }
         val opts = flow.value.options
+        inFlight = Triple(query.trim(), page, opts)
         job = scope.launch {
             try {
                 val p = client.search(query.trim(), page, opts)
@@ -47,6 +51,26 @@ class BrowseModel(
                 flow.update { it.copy(loading = false, error = FacesHub.OFFLINE) }
             }
         }
+    }
+
+    /**
+     * The search box changed to [text]: searches after [typeDebounceMs] without further typing, but only for 3 or more characters
+     * (or an emptied box), so typing costs a few API calls, not one per key.
+     */
+    fun typed(text: String) {
+        typing?.cancel()
+        val q = text.trim()
+        if (q.isNotEmpty() && q.length < MIN_TYPED) return
+        typing = scope.launch { delay(typeDebounceMs); search(text) }
+    }
+
+    /** Searches [text] now (keyboard search key, magnifier or clear button, or [typed]); does nothing if page 1 of it is shown or loading. */
+    fun search(text: String) {
+        typing?.cancel()
+        val q = text.trim(); val s = flow.value
+        if (inFlight == Triple(q, 1, s.options) && s.loading) return
+        if (attempted && !s.loading && s.error == null && s.query.trim() == q && s.page == 1) return
+        load(text, 1)
     }
 
     /** Takes new sort / filter [options], remembers them and reloads page 1 of the search for [query] (the text in the search box). */
@@ -76,6 +100,20 @@ class BrowseModel(
         }
     }
 
+    /** The "nothing found" line for the current result. */
+    fun emptyText(): String = noResultsText(flow.value.query, flow.value.options.categories.isNotEmpty())
+
     /** Opens [face] in the detail page (null closes it). */
     fun select(face: ZeppFace?) = flow.update { it.copy(selected = face) }
+
+    companion object {
+        /** Fewest characters that start a search by typing. */
+        const val MIN_TYPED = 3
+
+        /** What an empty result says: no query, a query, or a query inside a category filter. */
+        fun noResultsText(query: String, filtered: Boolean): String {
+            val q = query.trim()
+            return if (q.isEmpty()) "No faces found." else "No faces match '$q'" + if (filtered) " in the selected categories." else "."
+        }
+    }
 }
