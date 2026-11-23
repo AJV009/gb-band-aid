@@ -177,14 +177,14 @@ class FacesHubTest {
 
     @Test fun deleteStillListedAfterTheNextStateSaysSo() {
         val r = Rig(FakeNet(), tmp())
-        r.hub.onListing(listing(0x2CF1, ON_TIME)); r.settle()
+        r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1)); r.settle()
         r.hub.delete(0x2CF1) // built-in: refused, nothing sent
         assertTrue(r.cmds.sent.isEmpty())
         r.hub.delete(ON_TIME)
-        r.hub.onListing(listing(0x2CF1, ON_TIME)); Thread.sleep(200); r.settle()
+        r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1)); Thread.sleep(200); r.settle()
         assertEquals(FacesHub.DELETE_FAILED, r.hub.message.value)
         r.hub.delete(ON_TIME)
-        r.hub.onListing(listing(0x2CF1)); Thread.sleep(200); r.settle()
+        r.hub.onListing(listing(0x2CF1, current = 0x2CF1)); Thread.sleep(200); r.settle()
         assertNull(r.hub.message.value)
     }
 

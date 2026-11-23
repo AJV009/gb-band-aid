@@ -65,10 +65,11 @@ private fun zface(release: Int, icon: String = "/dl/$release/icon$release.png") 
 /** Back-off after queueing, shared in-flight downloads, cancellation, redirects and the Browse fixes of 0.3.3. */
 class FacesImageTest {
     @Test fun queuedFetchesDoNotGoOutAfterA429() = runBlocking {
-        val net = SlowNet(delayMs = 60, firstCode = 429); val loader = ImageLoader(net, parallel = 2)
+        // One slot: the 429 is handled before the slot is released, so whatever order the others run in, none may go out.
+        val net = SlowNet(firstCode = 429); val loader = ImageLoader(net, parallel = 1)
         val results = (1..12).map { i -> async(Dispatchers.IO) { runCatching { loader.fetch(zface(i)) } } }.awaitAll()
-        assertTrue("queued ones stayed home: ${net.urls.size} of 12 went out", net.urls.size <= 4) // 2 slots, plus a race at the instant the first 429 lands
-        assertTrue(results.all { it.exceptionOrNull() is RateLimitedException || it.isSuccess })
+        assertEquals(1, net.urls.size)
+        assertTrue(results.count { it.exceptionOrNull() is RateLimitedException } == 12)
         assertTrue(loader.blocked)
     }
 

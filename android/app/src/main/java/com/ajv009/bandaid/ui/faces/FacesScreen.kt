@@ -80,9 +80,10 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
     val link by hub.link.collectAsStateWithLifecycle()
     val switching by hub.switching.collectAsStateWithLifecycle()
     val deleting by hub.deletingId.collectAsStateWithLifecycle()
+    val busy by hub.busy.collectAsStateWithLifecycle()
     fun nameOf(f: BandFace) = BuiltinFaces.name(f.id) ?: infos[f.id]?.face?.name ?: f.gbName.ifEmpty { BuiltinFaces.hex(f.id) }
     var sheetFor by remember { mutableStateOf<BandFace?>(null) }
-    var confirm by remember { mutableStateOf<BandFace?>(null) }
+    var confirm by remember { mutableStateOf<Pair<BandFace, Int?>?>(null) } // the face and the fallback named in the dialog
     LaunchedEffect(Unit) { hub.request() }
     val faces = listing?.faces.orEmpty()
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = hub::request, modifier = Modifier.fillMaxSize()) {
@@ -112,7 +113,7 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
                 FaceTile(
                     title = name, subtitle = if (deleting == f.id && switching == null) "Deleting..." else if (switching == f.id) "Switching..." else if (f.current) "Current" else BuiltinFaces.hex(f.id), placeholder = BuiltinFaces.hex(f.id),
                     bitmap = shot, drawable = builtinDrawable(f.id),
-                    highlighted = f.current, onClick = { if (!f.current && switching == null && deleting == null) hub.set(f.id) },
+                    highlighted = f.current, onClick = { if (!f.current && !busy) hub.set(f.id) },
                     onLongClick = if (f.deletable) ({ sheetFor = f }) else null,
                 )
             }
@@ -121,16 +122,16 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
     sheetFor?.let { f ->
         ModalBottomSheet(onDismissRequest = { sheetFor = null }) {
             ListItem(
-                headlineContent = { Text("Delete from band") },
+                headlineContent = { Text(if (busy) "Busy \u2014 wait for the band" else "Delete from band") },
                 leadingContent = { Icon(Icons.Filled.Delete, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.heightIn(min = 56.dp).clickable { sheetFor = null; confirm = f },
+                modifier = Modifier.heightIn(min = 56.dp).clickable(enabled = !busy) { sheetFor = null; confirm = f to hub.fallbackFor(f.id) },
             )
         }
     }
-    confirm?.let { f ->
+    confirm?.let { (f, fbId) ->
         val name = nameOf(f)
-        val fallback = if (f.current) hub.fallbackFor(f.id)?.let { id -> faces.firstOrNull { it.id == id } } else null
+        val fallback = if (f.current) fbId?.let { id -> faces.firstOrNull { it.id == id } } else null
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("Delete $name?") },
@@ -141,7 +142,7 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
                 )
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(onClick = { hub.delete(f.id); confirm = null }) { Text("Delete") } },
+            confirmButton = { TextButton(onClick = { hub.delete(f.id, fbId); confirm = null }) { Text("Delete") } },
         )
     }
 }

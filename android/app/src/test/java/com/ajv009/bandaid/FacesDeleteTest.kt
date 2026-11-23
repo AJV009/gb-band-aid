@@ -40,7 +40,7 @@ class FacesDeleteTest {
     private fun list(vararg ids: Int, current: Int) = FaceListing.from("AA", ids, current, null, null)!!
     private fun hub(rec: Recorder, dir: File = Files.createTempDirectory("fd").toFile(), answer: Long = 8_000, guard: Long = 3_000) =
         FacesHub(rec, ZeppClient(NoNet(), pauseMs = 0), ImageLoader(NoNet()), FaceCache(dir), CoroutineScope(SupervisorJob() + Dispatchers.IO),
-            answer, 0, 50, guard)
+            answer, 600_000, 50, guard) // no store lookups in these tests
 
     @Test fun fallbackOrder() {
         val l = list(X, A, Y, current = X)
@@ -106,5 +106,89 @@ class FacesDeleteTest {
         val again = hub(Recorder(), dir)
         again.onListing(list(X, A, Y, current = X))
         assertEquals(Y, again.fallbackFor(X))
+    }
+
+    @Test fun aPendingSwitchBlocksDeleteAndFurtherSwitches() {
+        val rec = Recorder(); val h = hub(rec)
+        h.onListing(list(X, A, Y, current = A))
+        h.set(X)
+        assertEquals(true, h.busy.value)
+        h.delete(X) // the face we are switching to: not "current" yet, but must not be deleted
+        h.set(Y) // ignored
+        assertEquals(listOf("set $X"), rec.commands())
+        h.onListing(list(X, A, Y, current = X))
+        assertEquals(false, h.busy.value)
+    }
+
+    @Test fun theFallbackCannotBeDeletedWhileTheSwitchIsPending() {
+        val dir = Files.createTempDirectory("fd").toFile(); val rec = Recorder(); val h = hub(rec, dir)
+        h.onListing(list(X, A, Y, current = Y)); h.onListing(list(X, A, Y, current = X)) // previous = Y
+        h.delete(X)
+        assertEquals(listOf("set $Y"), rec.commands())
+        h.delete(Y)
+        h.delete(X)
+        assertEquals("nothing else goes out", listOf("set $Y"), rec.commands())
+        h.onListing(list(X, A, Y, current = Y))
+        assertEquals(listOf("set $Y", "delete $X"), rec.commands())
+    }
+
+    @Test fun unknownCurrentRefusesDeleteAndAsksForAFreshList() {
+        val rec = Recorder(); val h = hub(rec)
+        h.onListing(list(X, A, Y, current = -1))
+        h.delete(Y)
+        assertEquals(emptyList<String>(), rec.commands())
+        assertEquals(FacesHub.WAITING, h.message.value)
+        assertEquals("request", rec.sent.last())
+    }
+
+    @Test fun nothingIsDeletedInsideTheGuardWindow() {
+        val rec = Recorder(); val h = hub(rec, guard = 2_000)
+        h.onListing(list(X, A, Y, current = X)); h.delete(X)
+        h.onListing(list(X, A, Y, current = A)); h.onListing(list(A, Y, current = A)) // X deleted, guard on
+        rec.sent.clear()
+        h.delete(Y)
+        assertEquals(emptyList<String>(), rec.commands())
+        assertEquals(FacesHub.WAITING, h.message.value)
+    }
+
+    @Test fun aLateConfirmationAfterTheTimeoutDeletesNothing() {
+        val rec = Recorder(); val h = hub(rec, answer = 60)
+        h.onListing(list(X, A, current = X)); h.delete(X)
+        Thread.sleep(250)
+        assertEquals(FacesHub.SWITCH_FAILED, h.message.value)
+        h.onListing(list(X, A, current = A)) // band switched, too late
+        assertEquals(listOf("set $A"), rec.commands())
+        assertEquals(false, h.busy.value)
+    }
+
+    @Test fun theFallbackNamedInTheDialogIsTheOneUsed() {
+        val rec = Recorder(); val h = hub(rec)
+        h.onListing(list(X, A, Y, current = X))
+        h.delete(X, Y) // dialog named Y, although the built-in A would be the default
+        assertEquals(listOf("set $Y"), rec.commands())
+        val rec2 = Recorder(); val h2 = hub(rec2)
+        h2.onListing(list(X, A, current = X))
+        h2.delete(X, X) // never the face being deleted
+        assertEquals(emptyList<String>(), rec2.commands()); assertEquals(FacesHub.NO_FALLBACK, h2.message.value)
+    }
+
+    @Test fun theDeletedFaceIsNotRememberedAsPrevious() {
+        val dir = Files.createTempDirectory("fd").toFile(); val h = hub(Recorder(), dir)
+        h.onListing(list(X, A, Y, current = Y)); h.onListing(list(X, A, Y, current = X)) // previous = Y
+        h.delete(X)
+        h.onListing(list(X, A, Y, current = Y)) // switched; DELETE goes out
+        h.onListing(list(A, Y, current = Y))
+        val again = hub(Recorder(), dir)
+        again.onListing(list(A, Y, Z, current = Z))
+        assertEquals("previous is still Y, not the deleted X", Y, again.fallbackFor(Z))
+    }
+
+    @Test fun deleteIsNotRepeatedIfTheBandNeverChanges() {
+        val rec = Recorder(); val h = hub(rec)
+        h.onListing(list(X, A, Y, current = A)); h.delete(Y)
+        h.onListing(list(X, A, Y, current = A)); Thread.sleep(200)
+        assertEquals(FacesHub.DELETE_FAILED, h.message.value)
+        h.onListing(list(X, A, current = Y)) // much later: no stale safety-net SET
+        assertEquals(listOf("delete $Y"), rec.commands())
     }
 }
