@@ -4,12 +4,12 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product includes third-party software:
 
-- Concentus (pure Java Opus decoder), in app/src/main/java/org/concentus/
+- Concentus (pure Java Opus decoder), in android/app/src/main/java/org/concentus/
   Copyright (c) 2007-2011 Xiph.Org Foundation, CSIRO, Skype Limited, Jean-Marc Valin,
   Timothy B. Terriberry, Gregory Maxwell, Logan Stromberg and others.
   BSD 3-Clause licence; the full text is kept in each source file's header.
 
-- sherpa-onnx (app/libs/sherpa-onnx-static-link-onnxruntime-2.0.1.aar)
+- sherpa-onnx (android/app/libs/sherpa-onnx-static-link-onnxruntime-2.0.1.aar)
   Copyright Xiaomi Corporation and the k2-fsa contributors. Apache License 2.0.
   https://github.com/k2-fsa/sherpa-onnx
   Statically links ONNX Runtime, Copyright Microsoft Corporation, MIT licence.
@@ -23,3 +23,7 @@ Speech models are not bundled. The app downloads them from Hugging Face on reque
   tools/icons/svg/ with the licence text in tools/icons/LICENSE-tabler.txt. The icon set in band/assets/band7/
   and android/app/src/main/res/drawable-nodpi/ is rendered from them (tools/gen-band-icons.py). The two car-hatch
   glyphs (rear view, tailgate closed / lifted) are the project's own, drawn in Tabler's style.
+
+- The eight built-in Amazfit Band 7 watch face previews (android/app/src/main/res/drawable-nodpi/face_2cf*.png)
+  are images of the band's own built-in faces, (c) Zepp Health; they are not covered by this project's licence and
+  are included only to identify those faces in the app.

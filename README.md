@@ -32,6 +32,14 @@ Tested on the Amazfit Band 7. It is the successor of
 
 ## Install
 
+0. **Gadgetbridge.** Until the changes above are merged upstream, each release also carries a ready-built
+   Gadgetbridge (`gadgetbridge-band-aid-*.apk`, named "GB WatchMsg" on the phone). It is upstream Gadgetbridge plus
+   #7290, #7486, #7423 (Band 7 face names) and #7425, built from the
+   source tag [`band-aid-gb-v0.4.0`](https://codeberg.org/ajv009/Gadgetbridge/src/tag/band-aid-gb-v0.4.0)
+   (on the `band-aid-gb` branch; AGPL-3.0, like Gadgetbridge). It has its own package name, so it installs next to an official Gadgetbridge, but the band can
+   only be paired with one of them: unpair it in the other one first. It is signed with a test key, not the
+   Gadgetbridge team's, so it can't update an official install and the official one can't update it.
+   This is a community build; please report problems with it here, not to the Gadgetbridge project.
 1. **Phone app.** Download the APK from the Releases page and install it.
 2. **Band app.** Download the `.zab` from Releases and open it with Gadgetbridge's File Installer.
    If you build the band app yourself, run it through `tools/package-band.py` first. It adds the Band 7
@@ -41,24 +49,40 @@ Tested on the Amazfit Band 7. It is the successor of
 
 ## Set up
 
-1. Open GB Band-Aid and enter your band's Bluetooth address.
-2. Allow Gadgetbridge to talk to the app when it asks.
-3. Add a server: a base URL and a secret. For a quick test, run the example server
+1. **Setup tab, Band link.** Type your band's Bluetooth address in "Band address" and tap Save. Copy it from
+   Gadgetbridge (your band's card).
+2. **Allow Gadgetbridge.** When the Log tab (or Setup tab, Allowed apps) shows "wants to send voice" or Band link
+   says "Allow Gadgetbridge", tap **Allow**. Allow only the Gadgetbridge you installed.
+3. **Setup tab, Servers, Add a server.** Pick the type **Trigger server**, then fill in Name, URL and
+   "Secret (bearer token)". For a quick test, run the example server
    (`BANDAID_SECRET=change-me python3 examples/trigger_server.py`) and use `http://<your computer's LAN address>:8080`.
-4. Build your buttons. Pick an action from the server's list, or a webhook path. Put them in folders if you like.
+4. **Buttons tab.** Add a Folder or a Button. Pick an action from the server's list, or a webhook path. Put them in
+   folders if you like. The same tab sets how buttons are pressed (see Safety).
 5. Open the app on the band and press a button.
+
+### Voice (dictation)
+
+1. **In Gadgetbridge:** open your watch's settings, then Developer settings, then **Voice Assistant**, and fill in
+   the two values shown in GB Band-Aid under **Setup tab, Voice assistant link** ("Voice service package" and
+   "Voice service class"; each has a copy button).
+2. **Voice tab, Speech page:** under "Speech engine" keep "On this phone", then tap the download icon next to one
+   speech model (a model must be downloaded before dictation works).
+3. **Allow Gadgetbridge** as a caller (step 2 above), if you have not yet.
+4. Optional: on the Voice tab's **Webhook** page, set where the text is posted ([format](docs/WEBHOOK.md)).
 
 ## Safety
 
-- Every button has a safety level: a plain **press**, a **confirm** step, or a long **hold**. Mark anything that does
-  real-world harm (a garage door, a lock) as confirm or hold.
+- Buttons are pressed on the band with a hold. One global setting, in the Buttons tab ("How to press a button on the
+  band"), chooses **Hold once** (one hold presses) or **Hold twice** (hold, then hold again when asked; the default).
+  Taps never press. A press made with a different style than the one set is refused.
 - The band sends a press as an item id and a menu version. The phone checks both against its own tree. A stale menu
-  is refused ("Menu changed, try again"), and so is a press that skipped the safety level the button needs.
+  is refused ("Menu changed, try again").
 - Presses are rate limited on the phone ("Slow down"). A resend after a Bluetooth drop is answered by the phone from
   its own cache, so the button doesn't run twice. Every press that does run reaches your server with a new
   `Idempotency-Key`.
 - Secrets are stored encrypted on the phone and are never shown in error messages.
 - The voice service only accepts audio from apps you have allowed, matched by package name and signing certificate.
+- Put real checks for risky actions (a garage door, a lock) on your server too; see below.
 
 ### What "Allow watch app messages" opens up
 
@@ -71,7 +95,7 @@ Read this before you put anything risky on a button.
   the Gadgetbridge companion: it sees the new key in the band's next press. Such an app can send presses, including
   holds, for as long as it listens. Key rotation only limits a key that leaked once. A forged hello may cost the
   real band one "Menu changed, try again".
-- The hold and confirm steps happen on the band. An app that talks to Gadgetbridge directly can skip them.
+- The hold steps happen on the band. An app that talks to Gadgetbridge directly can skip them.
   They protect against stray touches, not against a hostile app.
 - So keep real checks for risky actions on your server: rate limits, time windows, a second factor, whatever fits.
   Root, or an app with Gadgetbridge's own permissions, can press any button.
@@ -80,8 +104,9 @@ Read this before you put anything risky on a button.
 ## Third-party services
 
 The Faces tab's Browse page reads the public catalogue of [Zepp Explorer](https://ze.mmk.pw/), a community mirror of
-the Zepp store, and downloads free faces from Zepp's CDN. Paid faces are not shown. Nothing else in the app talks to
-an online service unless you configure your own servers.
+the Zepp store, and downloads free faces from Zepp's CDN. Paid faces are not shown. Speech models are downloaded from
+[Hugging Face](https://huggingface.co/csukuangfj) (the `csukuangfj` sherpa-onnx model repos) only when you tap
+download in the Voice tab. Nothing else in the app talks to an online service unless you configure your own servers.
 
 ## Build from source
 

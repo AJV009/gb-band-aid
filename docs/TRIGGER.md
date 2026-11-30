@@ -22,7 +22,7 @@ All requests carry `Authorization: Bearer <secret>`. `<base>` is the URL you typ
 ```
 - `protocol` must be exactly `bandaid-trigger/1`. The app refuses anything else ("Not a bandaid-trigger/1 server").
 - `id` is stable. Buttons point at it, so never reuse an id for something else.
-- `label` is the text on the button. `risky` marks actions you would want a confirm or hold for. `icon` and `group` are optional.
+- `label` is the text on the button. `risky` marks actions that can do real-world harm. In the app it only adds a warning and a confirm step before the phone's Test button runs the action; on the band every press is a hold, set once for all buttons. `icon` and `group` are optional.
   Icons the band can draw: power, lock, unlock, light, fan, garage, star, bell, home, play, bolt.
 - 401 means a wrong secret. Any other non-2xx status shows as "Server refused (code)".
 

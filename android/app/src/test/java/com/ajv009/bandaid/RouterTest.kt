@@ -125,7 +125,7 @@ class RouterTest {
         assertNotNull(Hook.nameProblem("lights", hooks))    // duplicate, any case
         assertNull(Hook.nameProblem("Gmail", hooks))
         assertNull(Hook.nameProblem("Nothing Phone", hooks))   // only the whole name is reserved
-        assertEquals("l3400.example.net", Hook(url = "https://l3400.example.net:8805/api/voice").label)
+        assertEquals("server.example.net", Hook(url = "https://server.example.net:8805/api/voice").label)
     }
 
     @Test
