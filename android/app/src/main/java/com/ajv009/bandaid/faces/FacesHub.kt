@@ -148,6 +148,7 @@ class FacesHub(
 
     /** The deadline of [o] passed: say what went wrong. A delete counts as failed only here, never before the deadline. */
     private fun expire(o: Op) {
+        clearHint()
         when {
             o.stage == Stage.PLAN -> messageFlow.value = SWITCH_FAILED
             o.stage == Stage.DELETE_SENT && o.listed -> messageFlow.value = DELETE_FAILED
@@ -196,20 +197,28 @@ class FacesHub(
             }
             Stage.DELETE_SENT -> if (l.faces.none { it.id == o.id }) {
                 end()
+                clearHint()
                 // The band may report the deleted face or a missing one as current (and show nothing): put it on a real face
                 if (o.fallback != -1 && l.reported != -1 && l.faces.none { it.id == l.reported }) commands.set(o.fallback)
             } else {
                 // Gadgetbridge's list after the delete can lag: keep the op (and its safety net) until the deadline, only hint now
+                // The hint timer starts once, at the first stale list, so a burst of lists cannot push it back
+                val first = !o.listed
                 o.listed = true
-                if (o.hinted) { messageFlow.value = STILL_DELETING; return }
-                deleteCheck?.cancel()
-                deleteCheck = scope.launch {
+                if (o.hinted) showHint()
+                else if (first) deleteCheck = scope.launch {
                     delay(deleteCheckMs)
-                    synchronized(lock) { if (op === o) { o.hinted = true; messageFlow.value = STILL_DELETING } }
+                    synchronized(lock) { if (op === o) { o.hinted = true; showHint() } }
                 }
             }
         }
     }
+
+    /** Shows "Still deleting…", unless the rate-limit message is up (that one matters longer). */
+    private fun showHint() { if (messageFlow.value != RATE_LIMITED) messageFlow.value = STILL_DELETING }
+
+    /** Removes "Still deleting…" once the delete is over; puts the rate-limit message back if lookups are still backed off. */
+    private fun clearHint() { if (messageFlow.value == STILL_DELETING) messageFlow.value = if (client.blocked) RATE_LIMITED else null }
 
     private fun gate(result: Sent): Boolean {
         linkFlow.value = when (result) {

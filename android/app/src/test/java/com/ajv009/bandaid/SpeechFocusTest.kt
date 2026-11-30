@@ -2,6 +2,7 @@ package com.ajv009.bandaid
 
 import com.ajv009.bandaid.audio.Delayer
 import com.ajv009.bandaid.audio.FocusRequester
+import com.ajv009.bandaid.audio.MediaKeys
 import com.ajv009.bandaid.audio.SpeechFocus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +17,14 @@ class SpeechFocusTest {
         override fun abandon() { calls += "abandon" }
     }
 
+    /** Records media keys; [music] says whether something plays. */
+    private class FakeKeys(var music: Boolean = false) : MediaKeys {
+        val sent = mutableListOf<String>()
+        override fun isMusicActive() = music
+        override fun pause() { sent += "pause"; music = false }
+        override fun play() { sent += "play"; music = true }
+    }
+
     /** Timers that fire only when the test says so. */
     private class FakeDelayer : Delayer {
         val pending = mutableListOf<Pair<Long, () -> Unit>>()
@@ -27,9 +36,9 @@ class SpeechFocusTest {
         fun fireAll() = pending.toList().forEach { it.second() }
     }
 
-    private class Rig(grant: Boolean = true, var on: Boolean = true) {
-        val focus = FakeFocus(grant); val timers = FakeDelayer()
-        val speech = SpeechFocus(focus, timers, { on })
+    private class Rig(grant: Boolean = true, var on: Boolean = true, music: Boolean = false) {
+        val focus = FakeFocus(grant); val keys = FakeKeys(music); val timers = FakeDelayer()
+        val speech = SpeechFocus(focus, keys, timers, { on })
     }
 
     @Test fun takesFocusAtStartAndGivesItBackAtEnd() {
@@ -89,5 +98,47 @@ class SpeechFocusTest {
         val r = Rig()
         r.speech.start(); r.speech.stop(); r.speech.start(); r.speech.stop()
         assertEquals(listOf("request", "abandon", "request", "abandon"), r.focus.calls)
+    }
+
+    @Test fun grantedFocusSendsNoKeys() {
+        val r = Rig(music = true)
+        r.speech.start(); r.speech.stop()
+        assertTrue(r.keys.sent.isEmpty())
+    }
+
+    @Test fun refusedFocusWithMusicPausesThenPlays() {
+        val r = Rig(grant = false, music = true)
+        r.speech.start()
+        assertEquals(listOf("pause"), r.keys.sent); assertTrue(r.speech.pausedByKey)
+        assertEquals("timeout armed for the key pause too", 1, r.timers.pending.size)
+        r.speech.stop()
+        assertEquals(listOf("pause", "play"), r.keys.sent)
+        assertEquals("focus was refused: never abandoned", listOf("request"), r.focus.calls)
+    }
+
+    @Test fun refusedFocusWithSilenceDoesNothing() {
+        val r = Rig(grant = false, music = false)
+        r.speech.start(); r.speech.stop()
+        assertTrue(r.keys.sent.isEmpty()); assertTrue(r.timers.pending.isEmpty())
+    }
+
+    @Test fun releaseTwiceSendsOnePlay() {
+        val r = Rig(grant = false, music = true)
+        r.speech.start(); r.speech.stop(); r.speech.stop() // VOICE_END then onUnbind
+        assertEquals(listOf("pause", "play"), r.keys.sent)
+    }
+
+    @Test fun secondStartAfterKeyPauseDoesNotPauseAgainAndTimeoutPlays() {
+        val r = Rig(grant = false, music = true)
+        r.speech.start(); r.keys.music = true; r.speech.start() // rebind while still paused by us
+        assertEquals(listOf("pause"), r.keys.sent)
+        r.timers.fireAll()
+        assertEquals(listOf("pause", "play"), r.keys.sent)
+    }
+
+    @Test fun keyPauseStaysOffWhenTheSettingIsOff() {
+        val r = Rig(grant = false, on = false, music = true)
+        r.speech.start(); r.speech.stop()
+        assertTrue(r.keys.sent.isEmpty()); assertTrue(r.focus.calls.isEmpty())
     }
 }

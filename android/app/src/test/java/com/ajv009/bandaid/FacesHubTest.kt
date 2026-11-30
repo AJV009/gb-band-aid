@@ -183,6 +183,32 @@ class FacesHubTest {
         assertFalse("faces already shown: only a hint, no card", GbSupport.showNoAnswerCard(1, LinkState.NO_ANSWER))
     }
 
+    @Test fun stillDeletingIsClearedOnSuccessAndTheRateLimitComesBack() {
+        val net = FakeNet(); val r = Rig(net, tmp(), debounce = 600_000, answer = 5_000) // no preview lookups in this test
+        r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1))
+        r.hub.delete(ON_TIME)
+        r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1)); Thread.sleep(200)
+        assertEquals(FacesHub.STILL_DELETING, r.hub.message.value)
+        net.code = 429; runCatching { runBlocking { r.client.search("", 1) } } // Browse hits the rate limit meanwhile
+        assertTrue(r.client.blocked)
+        r.hub.onListing(listing(0x2CF1, current = 0x2CF1)) // deleted
+        assertEquals(FacesHub.RATE_LIMITED, r.hub.message.value)
+        assertEquals(false, r.hub.busy.value)
+    }
+
+    @Test fun stillDeletingNeverHidesTheRateLimit() {
+        val net = FakeNet(code = 429); val r = Rig(net, tmp(), answer = 5_000)
+        r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1))
+        var waited = 0
+        while (r.hub.message.value != FacesHub.RATE_LIMITED && waited < 2_000) { Thread.sleep(20); waited += 20 }
+        assertEquals(FacesHub.RATE_LIMITED, r.hub.message.value)
+        r.hub.delete(ON_TIME)
+        r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1)); Thread.sleep(200)
+        assertEquals(FacesHub.RATE_LIMITED, r.hub.message.value)
+        r.hub.onListing(listing(0x2CF1, current = 0x2CF1))
+        assertEquals(FacesHub.RATE_LIMITED, r.hub.message.value)
+    }
+
     @Test fun commandFailuresMapToDistinctLinkStates() {
         val r = Rig(FakeNet(), tmp())
         for ((sent, state) in listOf(Sent.NEEDS_ADDRESS to LinkState.NEEDS_ADDRESS, Sent.NO_GADGETBRIDGE to LinkState.NO_GADGETBRIDGE, Sent.NOT_ALLOWED to LinkState.NOT_ALLOWED)) {

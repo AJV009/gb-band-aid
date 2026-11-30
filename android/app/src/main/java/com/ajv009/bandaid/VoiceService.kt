@@ -14,7 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.ajv009.bandaid.asr.ModelCatalog
 import com.ajv009.bandaid.asr.Recognizer
-import com.ajv009.bandaid.audio.SpeechFocus
+import com.ajv009.bandaid.audio.androidSpeechFocus
 import com.ajv009.bandaid.ui.MainActivity
 import java.util.concurrent.Executors
 
@@ -25,14 +25,15 @@ import java.util.concurrent.Executors
  * settings (com.ajv009.bandaid.VoiceService) keep working.
  *
  * Gadgetbridge binds when the band starts listening and unbinds after the reply, so the bind marks the start of a session: phone
- * audio is paused then ([SpeechFocus]) and resumes at MSG_VOICE_END, before transcription.
+ * audio is paused then ([com.ajv009.bandaid.audio.SpeechFocus]) and resumes at MSG_VOICE_END, before transcription. The caller
+ * is only known from the first message, so a caller that is then rejected holds the pause from bind until that message.
  */
 class VoiceService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
     private val frames = ArrayList<ByteArray>()
     private val messenger = Messenger(Handler(Looper.getMainLooper(), ::handle))
     private val app get() = App.get(this)
-    private val focus by lazy { SpeechFocus.android(this) { app.settings.current.pauseAudioWhileSpeaking } }
+    private val focus by lazy { androidSpeechFocus(this) { app.settings.current.pauseAudioWhileSpeaking } }
 
     override fun onBind(intent: Intent): IBinder {
         Log.i(TAG, "Bound for a voice session")

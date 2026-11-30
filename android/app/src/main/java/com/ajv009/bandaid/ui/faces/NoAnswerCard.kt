@@ -29,8 +29,8 @@ fun NoAnswerCard(asking: Boolean, onRetry: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Gadgetbridge didn't answer", style = MaterialTheme.typography.titleMedium)
             Text(
-                "The faces on your band need three things: a Gadgetbridge build with watchface support (${GbSupport.WATCHFACE_PR}), " +
-                    "\"Allow watch app messages\" switched on in the band's settings in Gadgetbridge, and the band connected.",
+                "Make sure the band is connected in Gadgetbridge. If it is, check that \"Allow watch app messages\" is on in the " +
+                    "band's settings in Gadgetbridge, and that your Gadgetbridge build has watchface support (${GbSupport.WATCHFACE_PR}).",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text("Browse faces still works: installs go through Gadgetbridge's normal installer.", style = MaterialTheme.typography.bodySmall)

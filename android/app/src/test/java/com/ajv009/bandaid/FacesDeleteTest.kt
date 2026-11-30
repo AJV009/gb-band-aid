@@ -217,4 +217,11 @@ class FacesDeleteTest {
         assertEquals(com.ajv009.bandaid.faces.LinkState.NO_ANSWER, h.link.value)
         assertEquals(false, h.busy.value)
     }
+
+    @Test fun hintTimerStartsAtTheFirstStaleListNotTheLast() {
+        val rec = Recorder(); val h = hub(rec)
+        h.onListing(list(X, A, Y, current = A)); h.delete(Y)
+        repeat(8) { h.onListing(list(X, A, Y, current = A)); Thread.sleep(30) } // a burst faster than the 50 ms hint time
+        assertEquals(FacesHub.STILL_DELETING, h.message.value)
+    }
 }
