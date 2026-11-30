@@ -30,7 +30,7 @@ class BackupTest {
     private val settings = SettingsState(
         transcribeOnPhone = false, modelId = "whisper-small.en", hooks = listOf(home, ha), defaultHookId = "s_ha",
         webhookSendAudio = true, keepAudio = false, replacements = listOf(Replacement("light", "lights")),
-        routesEnabled = true, routes = listOf(Route("r1", "lights, light", "s_ha", true)),
+        routesEnabled = true, routes = listOf(Route("r1", "lights, light", "s_ha", true)), pauseAudioWhileSpeaking = false,
     )
     private val tree = Tree(7, Folder("root", "Band-Aid", children = listOf(
         Folder("f_g", "Garage", children = listOf(
@@ -57,10 +57,18 @@ class BackupTest {
         assertEquals("trigger", o.getJSONArray("servers").getJSONObject(0).getString("kind"))
         val voice = o.getJSONObject("voice")
         for (k in listOf("routes", "routesEnabled", "defaultHookId", "replacements", "modelId", "keepAudio",
-            "webhookSendAudio", "transcribeOnPhone")) assertTrue("voice.$k", voice.has(k))
+            "webhookSendAudio", "transcribeOnPhone", "pauseAudioWhileSpeaking")) assertTrue("voice.$k", voice.has(k))
         assertEquals("com.example.gb", o.getJSONArray("callers").getJSONObject(0).getString("pkg"))
         assertEquals(7, o.getJSONObject("tree").getInt("version"))
         assertEquals(2, o.getJSONArray("history").length())
+    }
+
+    @Test fun olderBackupWithoutPauseKeyPausesByDefault() {
+        val o = JSONObject(Backup.export(full))
+        o.getJSONObject("voice").remove("pauseAudioWhileSpeaking")
+        val result = Backup.import(o.toString(), full) as ImportResult.Ok
+        assertEquals(true, result.snapshot.settings.pauseAudioWhileSpeaking)
+        assertEquals(false, (Backup.import(Backup.export(full), empty) as ImportResult.Ok).snapshot.settings.pauseAudioWhileSpeaking)
     }
 
     @Test fun missingTreeKeepsCurrentTree() {

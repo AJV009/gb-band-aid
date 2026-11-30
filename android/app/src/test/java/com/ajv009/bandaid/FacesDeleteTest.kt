@@ -184,11 +184,37 @@ class FacesDeleteTest {
     }
 
     @Test fun deleteIsNotRepeatedIfTheBandNeverChanges() {
-        val rec = Recorder(); val h = hub(rec)
+        val rec = Recorder(); val h = hub(rec, answer = 500)
         h.onListing(list(X, A, Y, current = A)); h.delete(Y)
         h.onListing(list(X, A, Y, current = A)); Thread.sleep(200)
-        assertEquals(FacesHub.DELETE_FAILED, h.message.value)
+        assertEquals("only a soft hint before the deadline", FacesHub.STILL_DELETING, h.message.value)
+        assertEquals(true, h.busy.value); assertEquals(Y, h.deletingId.value)
+        Thread.sleep(600)
+        assertEquals(FacesHub.DELETE_FAILED, h.message.value); assertEquals(false, h.busy.value)
         h.onListing(list(X, A, current = Y)) // much later: no stale safety-net SET
         assertEquals(listOf("delete $Y"), rec.commands())
+    }
+
+    @Test fun lateListAfterTheHintStillCompletesTheDeleteWithItsSafetyNet() {
+        val rec = Recorder(); val h = hub(rec)
+        h.onListing(list(X, A, Y, current = A)); h.delete(Y)
+        h.onListing(list(X, A, Y, current = A)) // Gadgetbridge's first list still has it
+        Thread.sleep(200)
+        assertEquals(FacesHub.STILL_DELETING, h.message.value)
+        h.onListing(list(X, A, Y, current = A)) // another stale list: the hint stays, no flicker
+        assertEquals(FacesHub.STILL_DELETING, h.message.value)
+        h.onListing(list(X, A, current = Y)) // the real answer, later than the 2.5 s check but inside the 8 s deadline
+        assertNull(h.message.value)
+        assertEquals(false, h.busy.value); assertNull(h.deletingId.value)
+        assertEquals("safety net still fired", listOf("delete $Y", "set $A"), rec.commands())
+    }
+
+    @Test fun noListAtAllBeforeTheDeadlineMeansNoAnswerNotFailed() {
+        val rec = Recorder(); val h = hub(rec, answer = 150)
+        h.onListing(list(X, A, Y, current = A)); h.delete(Y)
+        Thread.sleep(400)
+        assertNull(h.message.value)
+        assertEquals(com.ajv009.bandaid.faces.LinkState.NO_ANSWER, h.link.value)
+        assertEquals(false, h.busy.value)
     }
 }

@@ -39,6 +39,7 @@ object Backup {
             .put("replacements", JSONArray(Replacement.listToJson(st.replacements)))
             .put("modelId", st.modelId).put("keepAudio", st.keepAudio)
             .put("webhookSendAudio", st.webhookSendAudio).put("transcribeOnPhone", st.transcribeOnPhone)
+            .put("pauseAudioWhileSpeaking", st.pauseAudioWhileSpeaking)
         return JSONObject().put("format", FORMAT)
             .put("servers", JSONArray(Hook.listToJson(st.hooks) { it }))
             .put("voice", voice)
@@ -109,6 +110,7 @@ object Backup {
         },
         webhookSendAudio = v.optBoolean("webhookSendAudio", s.webhookSendAudio),
         keepAudio = v.optBoolean("keepAudio", s.keepAudio),
+        pauseAudioWhileSpeaking = v.optBoolean("pauseAudioWhileSpeaking", true), // older backups: the default
         replacements = v.optJSONArray("replacements")?.let { a -> each(a, skipped) { Replacement.listFromJson(it) } } ?: s.replacements,
         routesEnabled = v.optBoolean("routesEnabled", s.routesEnabled),
         routes = v.optJSONArray("routes")?.let { a -> each(a, skipped) { Route.listFromJson(it) } } ?: s.routes,

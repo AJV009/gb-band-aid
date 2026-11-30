@@ -32,8 +32,11 @@ class FacesHub(
 ) {
     private enum class Stage { SWITCH, PLAN, DELETE_SENT }
 
-    /** The pending operation: [id] is the face to switch to (SWITCH) or to delete; [fallback] is -1 when unknown. */
-    private class Op(val stage: Stage, val id: Int, val fallback: Int)
+    /**
+     * The pending operation: [id] is the face to switch to (SWITCH) or to delete; [fallback] is -1 when unknown. For DELETE_SENT,
+     * [listed] turns true once a list still holding [id] arrived, and [hinted] once "still deleting" is shown.
+     */
+    private class Op(val stage: Stage, val id: Int, val fallback: Int) { var listed = false; var hinted = false }
 
     private val lock = Any()
     private val listingFlow = MutableStateFlow<FaceListing?>(null)
@@ -143,8 +146,13 @@ class FacesHub(
         opTimer?.cancel(); deleteCheck?.cancel()
     }
 
+    /** The deadline of [o] passed: say what went wrong. A delete counts as failed only here, never before the deadline. */
     private fun expire(o: Op) {
-        if (o.stage == Stage.PLAN) messageFlow.value = SWITCH_FAILED else linkFlow.value = LinkState.NO_ANSWER
+        when {
+            o.stage == Stage.PLAN -> messageFlow.value = SWITCH_FAILED
+            o.stage == Stage.DELETE_SENT && o.listed -> messageFlow.value = DELETE_FAILED
+            else -> linkFlow.value = LinkState.NO_ANSWER
+        }
         end()
     }
 
@@ -191,10 +199,13 @@ class FacesHub(
                 // The band may report the deleted face or a missing one as current (and show nothing): put it on a real face
                 if (o.fallback != -1 && l.reported != -1 && l.faces.none { it.id == l.reported }) commands.set(o.fallback)
             } else {
+                // Gadgetbridge's list after the delete can lag: keep the op (and its safety net) until the deadline, only hint now
+                o.listed = true
+                if (o.hinted) { messageFlow.value = STILL_DELETING; return }
                 deleteCheck?.cancel()
                 deleteCheck = scope.launch {
                     delay(deleteCheckMs)
-                    synchronized(lock) { if (op === o) { messageFlow.value = DELETE_FAILED; end() } }
+                    synchronized(lock) { if (op === o) { o.hinted = true; messageFlow.value = STILL_DELETING } }
                 }
             }
         }
@@ -217,6 +228,7 @@ class FacesHub(
         const val SWITCH_FAILED = "The band didn't switch faces, so nothing was deleted."
         const val NO_FALLBACK = "There is no other face to switch to."
         const val WAITING = "Waiting for the band, try again in a moment"
+        const val STILL_DELETING = "Still deleting\u2026"
         const val DELETE_FAILED = "Gadgetbridge didn't delete it. Turn on App management (experimental) in Gadgetbridge's device settings."
     }
 }

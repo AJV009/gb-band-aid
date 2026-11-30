@@ -6,6 +6,7 @@ import com.ajv009.bandaid.faces.FaceCache
 import com.ajv009.bandaid.faces.FaceCommands
 import com.ajv009.bandaid.faces.FaceListing
 import com.ajv009.bandaid.faces.FacesHub
+import com.ajv009.bandaid.faces.GbSupport
 import com.ajv009.bandaid.faces.ImageLoader
 import com.ajv009.bandaid.faces.LinkState
 import com.ajv009.bandaid.faces.NetReply
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -167,6 +169,20 @@ class FacesHubTest {
         assertEquals(LinkState.OK, r.hub.link.value)
     }
 
+    @Test fun unansweredRequestShowsTheNoAnswerCardUntilAListArrives() {
+        val r = Rig(FakeNet(), tmp(), answer = 80)
+        r.hub.request()
+        assertTrue(r.hub.refreshing.value)
+        assertFalse("not before the timeout", GbSupport.showNoAnswerCard(0, r.hub.link.value))
+        Thread.sleep(250); r.settle()
+        assertEquals(LinkState.NO_ANSWER, r.hub.link.value); assertEquals(false, r.hub.refreshing.value)
+        assertTrue(GbSupport.showNoAnswerCard(r.hub.listing.value?.faces?.size ?: 0, r.hub.link.value))
+        r.hub.request() // Retry
+        r.hub.onListing(listing(0x2CF1, current = 0x2CF1)); r.settle()
+        assertFalse(GbSupport.showNoAnswerCard(r.hub.listing.value!!.faces.size, r.hub.link.value))
+        assertFalse("faces already shown: only a hint, no card", GbSupport.showNoAnswerCard(1, LinkState.NO_ANSWER))
+    }
+
     @Test fun commandFailuresMapToDistinctLinkStates() {
         val r = Rig(FakeNet(), tmp())
         for ((sent, state) in listOf(Sent.NEEDS_ADDRESS to LinkState.NEEDS_ADDRESS, Sent.NO_GADGETBRIDGE to LinkState.NO_GADGETBRIDGE, Sent.NOT_ALLOWED to LinkState.NOT_ALLOWED)) {
@@ -175,13 +191,13 @@ class FacesHubTest {
         }
     }
 
-    @Test fun deleteStillListedAfterTheNextStateSaysSo() {
-        val r = Rig(FakeNet(), tmp())
+    @Test fun deleteStillListedAtTheDeadlineSaysSo() {
+        val r = Rig(FakeNet(), tmp(), answer = 150)
         r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1)); r.settle()
         r.hub.delete(0x2CF1) // built-in: refused, nothing sent
         assertTrue(r.cmds.sent.isEmpty())
         r.hub.delete(ON_TIME)
-        r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1)); Thread.sleep(200); r.settle()
+        r.hub.onListing(listing(0x2CF1, ON_TIME, current = 0x2CF1)); Thread.sleep(300); r.settle()
         assertEquals(FacesHub.DELETE_FAILED, r.hub.message.value)
         r.hub.delete(ON_TIME)
         r.hub.onListing(listing(0x2CF1, current = 0x2CF1)); Thread.sleep(200); r.settle()

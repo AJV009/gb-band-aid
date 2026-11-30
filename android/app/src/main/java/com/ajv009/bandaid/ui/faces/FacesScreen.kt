@@ -41,6 +41,7 @@ import com.ajv009.bandaid.App
 import com.ajv009.bandaid.faces.BandFace
 import com.ajv009.bandaid.faces.BuiltinFaces
 import com.ajv009.bandaid.faces.FacesHub
+import com.ajv009.bandaid.faces.GbSupport
 import com.ajv009.bandaid.faces.LinkState
 import com.ajv009.bandaid.ui.Hint
 
@@ -99,7 +100,9 @@ private fun BandFaces(hub: FacesHub, onBrowse: () -> Unit) {
                     OutlinedButton(onClick = onBrowse, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp)) { Text("Browse faces") }
                 }
             }
-            if (faces.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            if (GbSupport.showNoAnswerCard(faces.size, link)) item(span = { GridItemSpan(maxLineSpan) }) {
+                NoAnswerCard(asking = refreshing, onRetry = hub::request)
+            } else if (faces.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(vertical = 24.dp)) {
                     val (title, hint) = emptyText(link)
                     Text(title, style = MaterialTheme.typography.titleSmall)

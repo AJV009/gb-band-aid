@@ -28,6 +28,8 @@ data class SettingsState(
     val routes: List<Route> = emptyList(),
     /** How every band button is pressed: hold twice (default) or hold once. */
     val pressStyle: PressStyle = PressStyle.HOLD2,
+    /** Pause phone audio (music, podcasts) from the start of a band voice session until the user stops talking. */
+    val pauseAudioWhileSpeaking: Boolean = true,
 ) {
     fun hook(id: String?): Hook? = hooks.firstOrNull { it.id == id }
 
@@ -82,6 +84,7 @@ class Settings(context: Context) {
             routesEnabled = prefs.getBoolean(ROUTES_ON, false),
             routes = Route.listFromJson(prefs.getString(ROUTES, "[]") ?: "[]"),
             pressStyle = PressStyle.of(prefs.getString(PRESS_STYLE, null)) ?: defaults.pressStyle,
+            pauseAudioWhileSpeaking = prefs.getBoolean(PAUSE_AUDIO, defaults.pauseAudioWhileSpeaking),
         )
     }
 
@@ -106,6 +109,7 @@ class Settings(context: Context) {
             .putBoolean(ROUTES_ON, s.routesEnabled)
             .putString(ROUTES, Route.listToJson(s.routes))
             .putString(PRESS_STYLE, s.pressStyle.wire)
+            .putBoolean(PAUSE_AUDIO, s.pauseAudioWhileSpeaking)
             .remove(LEGACY_ON).remove(LEGACY_URL).remove(LEGACY_TOKEN)
             .apply()
     }
@@ -124,6 +128,7 @@ class Settings(context: Context) {
         const val ROUTES_ON = "routes_enabled"
         const val ROUTES = "routes"
         const val PRESS_STYLE = "press_style"
+        const val PAUSE_AUDIO = "pause_audio_while_speaking"
     }
 }
 

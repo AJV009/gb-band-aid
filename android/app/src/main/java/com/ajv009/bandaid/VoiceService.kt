@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.ajv009.bandaid.asr.ModelCatalog
 import com.ajv009.bandaid.asr.Recognizer
+import com.ajv009.bandaid.audio.SpeechFocus
 import com.ajv009.bandaid.ui.MainActivity
 import java.util.concurrent.Executors
 
@@ -22,26 +23,49 @@ import java.util.concurrent.Executors
  * ZeppOsVoiceServiceBridge). Collects the Opus frames, hands them to the pipeline when the recording
  * ends, and replies with the text for the watch. Kept at this class name so existing Gadgetbridge
  * settings (com.ajv009.bandaid.VoiceService) keep working.
+ *
+ * Gadgetbridge binds when the band starts listening and unbinds after the reply, so the bind marks the start of a session: phone
+ * audio is paused then ([SpeechFocus]) and resumes at MSG_VOICE_END, before transcription.
  */
 class VoiceService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
     private val frames = ArrayList<ByteArray>()
     private val messenger = Messenger(Handler(Looper.getMainLooper(), ::handle))
     private val app get() = App.get(this)
+    private val focus by lazy { SpeechFocus.android(this) { app.settings.current.pauseAudioWhileSpeaking } }
 
     override fun onBind(intent: Intent): IBinder {
         Log.i(TAG, "Bound for a voice session")
+        startSession()
+        return messenger.binder
+    }
+
+    /** A later bind while this instance is still alive (only seen because [onUnbind] returns true). */
+    override fun onRebind(intent: Intent) {
+        Log.i(TAG, "Rebound for a voice session")
+        startSession()
+    }
+
+    /** Session over: make sure audio resumes. True so a later bind to this instance arrives as [onRebind]. */
+    override fun onUnbind(intent: Intent): Boolean {
+        focus.stop()
+        return true
+    }
+
+    /** New session: clear old frames, pause phone audio, preload the model while the user is still speaking. */
+    private fun startSession() {
         frames.clear()
+        focus.start()
         val s = app.settings.current
         val model = ModelCatalog.byId(s.modelId)
         if (s.transcribeOnPhone && model != null && model.isReady(this)) {
             // Load the model while the user is still speaking
             worker.execute { runCatching { Recognizer.load(this, model) }.onFailure { Log.w(TAG, "Preload failed", it) } }
         }
-        return messenger.binder
     }
 
     override fun onDestroy() {
+        focus.stop()
         worker.shutdown()
         super.onDestroy()
     }
@@ -49,6 +73,7 @@ class VoiceService : Service() {
     private fun handle(msg: Message): Boolean {
         if (!app.callers.isAllowed(msg.sendingUid)) {
             frames.clear()
+            focus.stop()
             if (msg.what == MSG_VOICE_END) {
                 Log.w(TAG, "Rejected a session from uid ${msg.sendingUid}")
                 notifyPending()
@@ -59,6 +84,7 @@ class VoiceService : Service() {
         when (msg.what) {
             MSG_VOICE_DATA -> msg.data.getByteArray(VOICE_DATA)?.let { frames += it }
             MSG_VOICE_END -> {
+                focus.stop() // listening is over: let the player resume now, not after the reply
                 val session = ArrayList(frames)
                 frames.clear()
                 val endedAt = System.currentTimeMillis()

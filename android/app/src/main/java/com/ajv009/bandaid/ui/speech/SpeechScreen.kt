@@ -11,6 +11,7 @@ import com.ajv009.bandaid.ui.Hint
 import com.ajv009.bandaid.ui.Page
 import com.ajv009.bandaid.ui.RadioRow
 import com.ajv009.bandaid.ui.Section
+import com.ajv009.bandaid.ui.SwitchRow
 
 /** Where speech becomes text: on the phone (pick and download a model) or on your server (audio to webhook). */
 @Composable
@@ -48,6 +49,14 @@ fun SpeechScreen() {
                     }
                 }
             }
+        }
+
+        Section("While you speak") {
+            SwitchRow(
+                "Pause phone audio while I speak",
+                "Playback resumes as soon as you stop talking",
+                s.pauseAudioWhileSpeaking,
+            ) { on -> app.settings.update { it.copy(pauseAudioWhileSpeaking = on) } }
         }
 
         Section("Word replacements") { ReplacementsEditor() }

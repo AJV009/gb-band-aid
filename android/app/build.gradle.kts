@@ -11,8 +11,8 @@ android {
         applicationId = "com.ajv009.bandaid"
         minSdk = 28
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.3.5"
+        versionCode = 13
+        versionName = "0.4.0"
         ndk {
             abiFilters += "arm64-v8a"
         }
