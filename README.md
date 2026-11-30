@@ -1,34 +1,63 @@
 # GB Band-Aid
 
-GB Band-Aid is an Android app plus a Zepp OS band app. It turns your band into a remote and a private dictation mic,
-through [Gadgetbridge](https://gadgetbridge.org/).
+**Your Amazfit Band 7 as a remote, a private dictation mic and a watch-face manager, with no Zepp app.**
+GB Band-Aid is an Android app plus a Zepp OS band app that work through [Gadgetbridge](https://gadgetbridge.org/).
 
-- **Button tree.** Build folders and buttons on the phone. They show up on the band. A press calls one of your own
-  servers (a trigger server, or any webhook) and the reply is shown on the wrist.
-- **Private voice dictation.** Speech from the band is turned into text on the phone, with no cloud service.
-  The text can be posted to your webhook ([format](docs/WEBHOOK.md)). Music or podcasts playing on the phone pause
-  while you speak and resume as soon as you stop (can be turned off in the Voice tab).
-- **Watch faces.** See every face on the band with a preview, switch between them, delete them, and browse and
-  install free Band 7 faces from the community catalogue [Zepp Explorer](https://ze.mmk.pw/) (sort, categories,
-  search).
+[Download the latest release](https://github.com/AJV009/gb-band-aid/releases/latest) ·
+[What you need](#what-you-need) · [Install](#install) · [Set up](#set-up) · [Safety](#safety)
 
-Tested on the Amazfit Band 7. It is the successor of
+## Features
+
+### Buttons on your wrist
+
+Build folders and buttons on the phone; they show up on the band as big tiles. Hold a tile and the phone calls one of
+your own servers (a [trigger server](docs/TRIGGER.md) or any webhook). The reply is shown on the wrist.
+
+<table><tr>
+<td width="50%"><img src="docs/screenshots/buttons.png" alt="A folder of buttons on the phone"></td>
+<td width="50%"><img src="docs/screenshots/band-preview.png" alt="The same folder as the band shows it">
+<br><sub>The phone shows exactly what the band will show. Taps never press: a press is a hold (or two holds).</sub></td>
+</tr></table>
+
+### Private voice dictation
+
+Press the band's assistant button and speak. The speech is turned into text **on the phone**, with offline
+Whisper or Parakeet models; no cloud service. The text goes back to the band and, if you like, to your webhook
+([format](docs/WEBHOOK.md)).
+
+Music or podcasts on the phone **pause while you speak** and resume the moment you stop.
+
+<p align="center"><img src="docs/screenshots/voice.png" width="320" alt="Speech models and the pause switch"></p>
+
+### Watch faces
+
+See every face on your band with a preview. Tap one to switch to it, long-press to delete it. **Browse faces**
+finds free Band 7 faces from the community catalogue [Zepp Explorer](https://ze.mmk.pw/), with search, sorting
+and categories, and installs them.
+
+<table><tr>
+<td width="33%"><img src="docs/screenshots/faces.png" alt="Faces on the band"></td>
+<td width="33%"><img src="docs/screenshots/browse.png" alt="Searching the catalogue"></td>
+<td width="33%"><img src="docs/screenshots/face-detail.png" alt="A face's details with Install"></td>
+</tr></table>
+
+Tested on the Amazfit Band 7 (firmware 1.11.0.1). GB Band-Aid replaces
 [GB Voice Bridge](https://github.com/AJV009/gb-voice-bridge).
-
-<!-- Screenshots: to be added. -->
 
 ## What you need
 
-- An Android phone with a Gadgetbridge build that has these changes:
-  - the voice-service change, merged upstream (Codeberg PR #7233);
-  - the watch-app messages change (Codeberg PR #7290, not merged yet as of 2026-11).
-    Until it is merged you need a Gadgetbridge build that includes it.
-  - For the Faces tab only: the watch face commands (Codeberg PR #7486, stacked on #7290). Without it the
-    Faces tab says "Gadgetbridge didn't answer"; everything else works.
-  - To delete faces: Gadgetbridge's experimental **App management** setting turned on.
-  - Optional: the app-list fix (Codeberg PR #7425), so Gadgetbridge's own App Manager lists Band 7 apps.
-- In Gadgetbridge, open your band's settings, then developer settings, and turn on **Allow watch app messages**.
-- An Amazfit Band 7 paired with Gadgetbridge.
+- An **Amazfit Band 7** paired with Gadgetbridge.
+- A **Gadgetbridge build with these changes** (the release includes one, see [Install](#install)):
+
+  | Change | Needed for | Status |
+  |---|---|---|
+  | Voice service (Codeberg PR #7233) | Dictation | Merged upstream |
+  | Watch-app messages (PR #7290) | Everything except dictation | Not merged yet |
+  | Watch face commands (PR #7486, stacked on #7290) | The Faces tab. Without it the tab says "Gadgetbridge didn't answer" | Not merged yet |
+  | Band 7 face names (PR #7423), app-list fix (PR #7425) | Nicer names; Gadgetbridge's own App Manager | Optional |
+
+- In Gadgetbridge, in your band's settings, then Developer settings: turn on **Allow watch app messages**.
+  To delete faces, also turn on Gadgetbridge's experimental **App management** setting.
 
 ## Install
 
@@ -84,9 +113,9 @@ Tested on the Amazfit Band 7. It is the successor of
 - The voice service only accepts audio from apps you have allowed, matched by package name and signing certificate.
 - Put real checks for risky actions (a garage door, a lock) on your server too; see below.
 
-### What "Allow watch app messages" opens up
+<details>
+<summary><b>What "Allow watch app messages" opens up</b> (read this before you put anything risky on a button)</summary>
 
-Read this before you put anything risky on a button.
 
 - With **Allow watch app messages** on, any app installed on the phone can register itself in Gadgetbridge as the
   band app's companion and then receive what the band sends, and send messages to the band.
@@ -100,6 +129,8 @@ Read this before you put anything risky on a button.
 - So keep real checks for risky actions on your server: rate limits, time windows, a second factor, whatever fits.
   Root, or an app with Gadgetbridge's own permissions, can press any button.
 - If you do not trust the apps on your phone, turn off "Allow watch app messages".
+
+</details>
 
 ## Third-party services
 
