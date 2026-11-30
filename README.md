@@ -6,7 +6,11 @@ through [Gadgetbridge](https://gadgetbridge.org/).
 - **Button tree.** Build folders and buttons on the phone. They show up on the band. A press calls one of your own
   servers (a trigger server, or any webhook) and the reply is shown on the wrist.
 - **Private voice dictation.** Speech from the band is turned into text on the phone, with no cloud service.
-  The text can be posted to your webhook ([format](docs/WEBHOOK.md)).
+  The text can be posted to your webhook ([format](docs/WEBHOOK.md)). Music or podcasts playing on the phone pause
+  while you speak and resume as soon as you stop (can be turned off in the Voice tab).
+- **Watch faces.** See every face on the band with a preview, switch between them, delete them, and browse and
+  install free Band 7 faces from the community catalogue [Zepp Explorer](https://ze.mmk.pw/) (sort, categories,
+  search).
 
 Tested on the Amazfit Band 7. It is the successor of
 [GB Voice Bridge](https://github.com/AJV009/gb-voice-bridge).
@@ -15,10 +19,14 @@ Tested on the Amazfit Band 7. It is the successor of
 
 ## What you need
 
-- An Android phone with a Gadgetbridge build that has both of these changes:
+- An Android phone with a Gadgetbridge build that has these changes:
   - the voice-service change, merged upstream (Codeberg PR #7233);
   - the watch-app messages change (Codeberg PR #7290, not merged yet as of 2026-11).
     Until it is merged you need a Gadgetbridge build that includes it.
+  - For the Faces tab only: the watch face commands (Codeberg PR #7486, stacked on #7290). Without it the
+    Faces tab says "Gadgetbridge didn't answer"; everything else works.
+  - To delete faces: Gadgetbridge's experimental **App management** setting turned on.
+  - Optional: the app-list fix (Codeberg PR #7425), so Gadgetbridge's own App Manager lists Band 7 apps.
 - In Gadgetbridge, open your band's settings, then developer settings, and turn on **Allow watch app messages**.
 - An Amazfit Band 7 paired with Gadgetbridge.
 
@@ -28,6 +36,8 @@ Tested on the Amazfit Band 7. It is the successor of
 2. **Band app.** Download the `.zab` from Releases and open it with Gadgetbridge's File Installer.
    If you build the band app yourself, run it through `tools/package-band.py` first. It adds the Band 7
    `deviceSource` values that zeus leaves out and that Gadgetbridge needs. See [band/README.md](band/README.md).
+   zeus stamps a 48-hour expiry into the package; on the Band 7 (firmware 1.11.0.1) it is not enforced, the app
+   kept working for over a week.
 
 ## Set up
 
@@ -66,6 +76,12 @@ Read this before you put anything risky on a button.
 - So keep real checks for risky actions on your server: rate limits, time windows, a second factor, whatever fits.
   Root, or an app with Gadgetbridge's own permissions, can press any button.
 - If you do not trust the apps on your phone, turn off "Allow watch app messages".
+
+## Third-party services
+
+The Faces tab's Browse page reads the public catalogue of [Zepp Explorer](https://ze.mmk.pw/), a community mirror of
+the Zepp store, and downloads free faces from Zepp's CDN. Paid faces are not shown. Nothing else in the app talks to
+an online service unless you configure your own servers.
 
 ## Build from source
 
